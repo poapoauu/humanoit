@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 import {median,clamp} from './transfer.js'
 
 // Fix the sample grid in the photograph. A changing contour must not
@@ -67,7 +68,7 @@ export async function searchLight(state,read,valid,progress,elevation){
   ]
   const start=await read(state)
   let best=state,end=start
-  if(!Number.isFinite(start))return {state,info:{changed:0,reason:'Too little visible skin to measure lighting.'}}
+  if(!Number.isFinite(start))return {state,info:{changed:0,reason:t('appearance.skinCoverage')}}
   for(const scale of [1,.5]){
     for(const [key,initial,step,min,max,side] of controls){
       const source=best
@@ -75,7 +76,7 @@ export async function searchLight(state,read,valid,progress,elevation){
       for(const sign of [-1,1]){
         const next=clamp(value+Math.round(scale*step)*sign,min,max)
         if(next===value)continue
-        await progress(side?'Checking cheek curvature':'Matching skin and light')
+        await progress(side?t('appearance.curvatureCheck'):t('appearance.matchLight'))
         const trial={...source}
         if(side){
           const anatomy=source.head.anatomy
@@ -86,6 +87,6 @@ export async function searchLight(state,read,valid,progress,elevation){
       }
     }
   }
-  if(start-end<Math.max(.08,.015*start))return {state,info:{changed:0,reason:'No reliable improvement in lighting or curvature.'}}
+  if(start-end<Math.max(.08,.015*start))return {state,info:{changed:0,reason:t('appearance.lightUnchanged')}}
   return {state:best,info:{changed:1,start,end,units:'weighted brightness and gradient error'}}
 }

@@ -1,3 +1,5 @@
+import {message,messageAttribute,messageButton,messageTool,setMessage} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {presetPreview} from '../epic/package-reader.js'
 import {viewportProperties} from './viewport-properties.js'
@@ -42,16 +44,16 @@ export function shell(ctx){
   ctx.inspector=inspector
   ctx.pickerCleanups=[]
   const projects=projectBar(ctx)
-  const undo=tool('Undo2','Undo (⌘Z)',()=>ctx.travel(-1))
-  const redo=tool('Redo2','Redo (⇧⌘Z)',()=>ctx.travel(1))
-  const save=tool('Save','Save project (⌘S)',()=>ctx.files.save(),'top-save')
-  const help=tool('CircleHelp','Shortcuts and help',()=>ctx.help(),'top-help')
-  const exp=button('Export',()=>ctx.exportMenu(),'Download','primary export')
+  const undo=messageTool('Undo2','editor.undo',()=>ctx.travel(-1))
+  const redo=messageTool('Redo2','editor.redo',()=>ctx.travel(1))
+  const save=messageTool('Save','editor.saveShortcut',()=>ctx.files.save(),'top-save')
+  const help=messageTool('CircleHelp','project.shortcuts',()=>ctx.help(),'top-help')
+  const exp=messageButton('export.title',()=>ctx.exportMenu(),'Download','primary export')
   projects.root.append(div('main-actions',undo,redo,span('vline'),save,help,exp,coffeeButton()))
   header.replaceChildren(projects.root)
   const host=div('canvas-host');host.id='view'
-  const drawer=tool('PanelLeft','Toggle character editor',()=>ctx.drawer('gallery'),'puck')
-  const collapse=tool('ChevronLeft','Collapse character editor',()=>{
+  const drawer=messageTool('PanelLeft','editor.toggleTools',()=>ctx.drawer('gallery'),'puck')
+  const collapse=messageTool('ChevronLeft','editor.collapseTools',()=>{
     if(libraryOverlay()){
       ctx.drawer(null)
       drawer.focus()
@@ -81,17 +83,17 @@ export function shell(ctx){
     if(title)$('.library-actions',title).append(collapse)
     for(const btn of nav.children)pressed(btn,btn.dataset.id===(browsing?'Presets':ctx.tab))
   }
-  const props=tool('PanelRight','Toggle inspector',()=>ctx.drawer('inspector'),'puck right-open')
+  const props=messageTool('PanelRight','editor.toggleInspector',()=>ctx.drawer('inspector'),'puck right-open')
   const rack=div('stage-left floating',drawer)
-  const cloth=toggle('Show clothing',false,on=>ctx.edit(s=>{s.look.clothing=on},'commit',{panel:ctx.tab==='Clothing'}),'show-clothes')
+  const cloth=toggle(message('viewport.showClothing'),false,on=>ctx.edit(s=>{s.look.clothing=on},'commit',{panel:ctx.tab==='Clothing'}),'show-clothes')
   const clothBox=$('input',cloth)
-  clothBox.setAttribute('aria-label','Show clothing')
-  const hair=toggle('Show hair',false,on=>ctx.edit(s=>{s.look.showHair=on}),'show-hair')
+  messageAttribute(clothBox,'aria-label','viewport.showClothing')
+  const hair=toggle(message('viewport.showHair'),false,on=>ctx.edit(s=>{s.look.showHair=on}),'show-hair')
   const hairBox=$('input',hair)
-  hairBox.setAttribute('aria-label','Show hair')
-  const fullscreen=tool('Maximize','Maximize viewport (Tab)',()=>ctx.maximize(),'puck')
-  const camera=tool('Camera','Capture PNG',()=>ctx.capture(),'puck snap')
-  const settings=tool('Settings','Viewport settings',()=>inspector.select(viewportProperties(ctx),{reveal:true}),'puck settings')
+  messageAttribute(hairBox,'aria-label','viewport.showHair')
+  const fullscreen=messageTool('Maximize','viewport.maximize',()=>ctx.maximize(),'puck')
+  const camera=messageTool('Camera','viewport.capture',()=>ctx.capture(),'puck snap')
+  const settings=messageTool('Settings','viewport.settings',()=>inspector.select(viewportProperties(ctx),{reveal:true}),'puck settings')
   const diagnostics=previewDiagnostics(ctx)
   const top=div('stage-top pg-scene-head',rack,div('stage-right',hair,cloth,ctx.eyes.quick,diagnostics.toggle,settings,camera,fullscreen,props))
   const gizmo=navigation(ctx)
@@ -139,13 +141,17 @@ export function shell(ctx){
     ctx.watchers=[];ctx.blendDrag=null;ctx.pickRegion=null
     const list=pages(ctx)[ctx.tab]
     if(!list.includes(ctx.sub))ctx.sub=list[0]
-    const heading=h('h2','',icon(tabs.find(t=>t[0]===ctx.tab)[1],15),ctx.tab)
+    const eyes=ctx.tab==='Eyes'
+    const body=ctx.tab==='Body'
+    const panelKey=eyes?'eyePanel':body?'bodyPanel':ctx.tab==='Face'?'facePanel':null
+    const heading=h('h2','',icon(tabs.find(t=>t[0]===ctx.tab)[1],15),panelKey?message('section.'+ctx.tab.toLowerCase()):ctx.tab)
     const scope=ctx.tab==='Hair'?ctx.sub:ctx.tab
-    const reset=button('Reset '+scope,()=>ctx.resetPart(),'RotateCcw','link reset-tab')
+    const reset=panelKey?messageButton(panelKey+'.reset',()=>ctx.resetPart(),'RotateCcw','link reset-tab'):
+      button('Reset '+scope,()=>ctx.resetPart(),'RotateCcw','link reset-tab')
     const title=div('rail-title pg-panel-chrome',heading,div('library-actions',reset))
     const destination=span('reset-destination')
-    const all=button('Reset all',()=>ctx.resetPart(true),'RotateCcw','link reset-all')
-    const savePoint=button('Save',()=>ctx.files.save(),'Save','secondary small save-point','Save the project and set a new reset point (⌘S)')
+    const all=messageButton('editor.resetAll',()=>ctx.resetPart(true),'RotateCcw','link reset-all')
+    const savePoint=messageButton('common.save',()=>ctx.files.save(),'Save','secondary small save-point','editor.saveCheckpoint')
     const checkpoint=div('checkpoint',destination,all,savePoint)
     let previous,previousId
     ctx.watch(()=>{
@@ -154,12 +160,20 @@ export function shell(ctx){
       previousId=point.id
       previous=point.state
       const time=point.updated?new Date(point.updated):null
-      destination.textContent=time?'Reset to last save · '+time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}):'Reset to starting point'
-      destination.title=time?'Reset returns to '+time.toLocaleString():'Save to set a new reset point. Refresh discards unsaved changes.'
-      reset.title='Restore '+scope+' to '+ctx.resetLabel
-      all.title='Restore the whole project to '+ctx.resetLabel+' · Undo to reverse'
+      setMessage(destination,time?'editor.lastCheckpoint':'editor.firstCheckpoint',
+        time?{time:time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})}:undefined)
+      messageAttribute(destination,'title',time?'editor.lastCheckpointTip':'editor.firstCheckpointTip',
+        time?{time:time.toLocaleString()}:undefined)
+      const baseline=()=>({baseline:t(ctx.resetLabel==='last save'?'control.lastSave':'control.startingPoint')})
+      if(panelKey)messageAttribute(reset,'title',panelKey+'.resetTip',baseline)
+      else reset.title='Restore '+scope+' to '+ctx.resetLabel
+      messageAttribute(all,'title','editor.resetAllTip',baseline)
     })
     const switcher=list.length>1&&choose(ctx.tab+' tools',list,ctx.sub,key=>ctx.switchSub(key),'subtabs'+(list.length>5?' dense':''))
+    if(panelKey&&switcher){
+      messageAttribute(switcher,'aria-label',panelKey+'.tools')
+      for(const choice of switcher.children)setMessage(choice.lastElementChild,panelKey+'.'+choice.dataset.id)
+    }
     const fields=div('fields')
     const bodyTools={Params:bodyParams,Blend:bodyBlend,Measure:surveyPanel,Sculpt:customBody}
     const fn={Dynamics:()=>ctx.dynamics.panel(),Animation:()=>ctx.motion.panel(),Body:bodyTools[ctx.sub],Face:headPanel,Eyes:eyePanel,Hair:stylePanel,Hands:partsPanel,Feet:partsPanel,Pose:posePanel,Style:stylePanel,Clothing:stylePanel}[ctx.tab]
@@ -178,7 +192,7 @@ export function shell(ctx){
       const pose=select('Pose',poseChoices(ctx.body.poses),ctx.s.pose,k=>ctx.setPose(k),'slim')
       footer.append(span('footer-label',icon('PersonStanding',16),'Pose'),pose)
     }else if(ctx.tab==='Eyes'){
-      footer.append(button('Frame both eyes',()=>ctx.focus('eyes',true,'both'),'Focus','secondary fill'))
+      footer.append(messageButton('eyePanel.frameBoth',()=>ctx.focus('eyes',true,'both'),'Focus','secondary fill'))
     }else{
       const crop=['Face','Hair'].includes(ctx.tab)?'head':ctx.tab==='Hands'?'hands':ctx.tab==='Feet'?'feet':'full'
       footer.append(button(crop==='full'?'Fit body':'Focus '+crops[crop].toLowerCase(),()=>ctx.focus(crop),'Focus','secondary fill'))
@@ -205,7 +219,11 @@ export function shell(ctx){
     const scroll=div('gallery-scroll'),grid=div('preset-grid')
     const saveList=ctx.collection==='saved'
     choices.append(search)
-    if(!saveList&&isRigged(ctx.s))choices.append(button('Manage rig',()=>ctx.switchTab('Pose',true,'Rigging'),'LockKeyhole','link rig-library-link',lockMessage))
+    if(!saveList&&isRigged(ctx.s)){
+      const manage=messageButton('rig.manage',()=>ctx.switchTab('Pose',true,'Rigging'),'LockKeyhole','link rig-library-link')
+      manage.title=lockMessage
+      choices.append(manage)
+    }
     function render(){
       grid.replaceChildren()
       const list=saveList?ctx.saved.map(p=>({id:p.id,label:p.state.name,img:p.thumb,saved:p})):
@@ -257,7 +275,7 @@ export function shell(ctx){
     preview.sync()
     pressed(settings,inspector.selection?.key==='viewport')
     props.classList.toggle('has-selection',!!inspector.selection)
-    props.title=inspector.selection?'Properties · '+inspector.selection.title:'Toggle inspector'
+    messageAttribute(props,'title',inspector.selection?'editor.inspectSelection':'editor.toggleInspector',()=>({name:inspector.selection?.title??''}))
     projects.update()
     undo.disabled=!ctx.undo.length&&!ctx.pending
     redo.disabled=!ctx.redo.length
@@ -267,10 +285,10 @@ export function shell(ctx){
     const covered=look.clothing!==false&&look.head&&look.head!=='none'
     hairBox.disabled=look.hair==='none'||!!covered
     hairBox.checked=!hairBox.disabled&&look.showHair!==false
-    hair.title=look.hair==='none'?'Choose a hairstyle in Hair first':covered?'Headwear covers the hair':'Show or hide the selected hairstyle'
+    messageAttribute(hair,'title',look.hair==='none'?'viewport.chooseHair':covered?'viewport.hairCovered':'viewport.toggleHair')
     clothBox.disabled=!hasClothing(ctx.s)
     clothBox.checked=!clothBox.disabled&&look.clothing!==false
-    cloth.title=clothBox.disabled?'Add or show a garment in Clothing first':'Show or hide the current outfit'
+    messageAttribute(cloth,'title',clothBox.disabled?'viewport.chooseClothing':'viewport.toggleClothing')
     comparison.replaceChildren()
     if(ctx.comparing)comparison.append(span('floating',ctx.s.name),button(labelOf(ctx.compareKey),()=>ctx.compare(null),'X','floating'))
     status.textContent=isRigged(ctx.s)?'Rigged':ctx.s.engine==='momentum'?'Momentum':ctx.fixed?'Fixed body':(ctx.s.custom||ctx.s.detail.breasts||ctx.s.detail.glutes)&&ctx.tab==='Body'?'Creator + sculpt':''

@@ -1,4 +1,5 @@
 import {hasClothing} from '../clothing/visibility.js'
+import {t} from '../i18n/index.js'
 import {skinLibrary} from '../skin/parameters.js'
 import {crossedHands} from '../content/crossed-hands.js'
 import {definitionPreview} from '../epic/definition.js'
@@ -82,7 +83,7 @@ const ctx={
     ctx.files.remember()
   },
   async recoverDraft(){
-    return ctx.task('Opening prior draft…',async()=>{
+    return ctx.task(t('project.recoveringDraft'),async()=>{
       const draft=legacyDraft()
       delete draft.resetPoint
       const state=normalizeProject(draft,(await engineFor(draft.engine)).library)
@@ -260,7 +261,7 @@ const ctx={
     ctx.footCloseUp=null
     if(newProject){
       ctx.resumeDynamic=null
-      if(ctx.assistant.enabled)ctx.assistant.disable('Project changed')
+      if(ctx.assistant.enabled)ctx.assistant.disable('mcp.state.project')
     }
     if(newProject||ctx.s?.engine!==state.engine)ctx.inspector.select(null)
     const continuing=ctx.motion.dynamic&&!ctx.motion.clothing&&restore&&state.engine==='epic'&&(!tab||tab==='Body')
@@ -383,7 +384,7 @@ const ctx={
   async loadCard(id,saved){
     if(saved)return ctx.files.open({id,name:saved.state.name})
     if(isRigged(ctx.s))return ctx.notify(lockMessage)
-    return ctx.task('Opening '+labelOf(id)+'…',async()=>{
+    return ctx.task(t('project.openingNamed',{name:labelOf(id)}),async()=>{
       const s=stateFor(id,ctx.s.engine,ctx.library,ctx.s)
       if(hasClothing(ctx.s))s.look.clothing=ctx.s.look.clothing
       s.look.shade=ctx.s.look.shade
@@ -400,8 +401,8 @@ const ctx={
     cacheClothPreview(row,id,drape).catch(e=>console.warn('Could not cache the cloth preview.',e))
   },
   save(asNew=false){
-    if(ctx.hairPreview)return ctx.notify('Apply or leave the hairstyle preview before saving the project.')
-    return ctx.task('Saving locally…',async()=>{
+    if(ctx.hairPreview)return ctx.notify(t('project.finishHairPreview'))
+    return ctx.task(t('project.savingLocal'),async()=>{
       const scope=ctx.s.hairHistoryId
       const id=asNew?undefined:ctx.saveId
       // An imported project can open detached from an existing saved project.
@@ -416,7 +417,7 @@ const ctx={
         ctx.saved=await listProjects()
         ctx.collection='saved';ctx.query=''
         ctx.dom.library()
-        ctx.notify('Saved a browser preset. The workspace file stays open.')
+        ctx.notify(t('project.savedBrowserPreset'))
         return
       }
       if(fork)ctx.s.hairHistoryId=snapshot.hairHistoryId=savedId
@@ -436,11 +437,11 @@ const ctx={
       ctx.saved=await listProjects()
       ctx.repaint()
       if(asNew){ctx.collection='saved';ctx.query=''}
-      ctx.dom.library();ctx.rememberSelection();ctx.notify(recentError?'Project saved. Could not update recent outfits.':'Saved locally · Reset now returns to this save',recentError)
+      ctx.dom.library();ctx.rememberSelection();ctx.notify(recentError?t('project.recentOutfitsFailed'):t('project.savedLocal'),recentError)
     })
   },
   deleteSaved(item){
-    return ctx.task('Removing saved copy…',async()=>{
+    return ctx.task(t('project.removingCopy'),async()=>{
       await removeProject(item.id)
       ctx.files.forget(item.id)
       if(lastSavedProject(ctx.saved)?.id===item.id)rememberSavedProject(null)
@@ -449,15 +450,15 @@ const ctx={
       }
       ctx.repaint()
       ctx.saved=await listProjects();ctx.dom.library()
-      ctx.notify('Removed saved copy')
+      ctx.notify(t('project.removedCopy'))
     })
   },
   async downloadProject(state=ctx.snapshot(true)){
     if(!await confirmHairExport(state.look?.groom,undefined,state.attachments?.groom?.id))return false
-    return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip'))
+    return ctx.task(t('project.packing'),async()=>download(await bundle(state),projectFilename(state),'application/zip'))
   },
   async importDocument(file){
-    return ctx.task('Importing '+file.name+'…',async()=>{
+    return ctx.task(t('project.importing',{name:file.name}),async()=>{
       const bytes=new Uint8Array(await file.arrayBuffer())
       const kind=stateType(bytes)
       if(kind){
@@ -479,7 +480,7 @@ const ctx={
         }
         state=await readProject(bytes,library)
         if(!await ctx.replace(state,{newProject:true}))return false
-        ctx.notify('Opened '+state.name)
+        ctx.notify(t('project.openedNamed',{name:state.name}))
       }
       ctx.drawer(null)
       return true

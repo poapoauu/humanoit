@@ -1,8 +1,10 @@
 import {OrthographicCamera,PerspectiveCamera,MathUtils} from 'three'
 import {standardLens} from '../studio/optics.js'
 import {cameraDefaults,cameraLimits} from './reference-data.js'
-import {attr,button,choose,clamp,div,h,pressed,span,tool} from './ui.js'
+import {attr,choose,clamp,div,h,pressed,span} from './ui.js'
 import {stepper} from './nixie/stepper.js'
+import {message,messageAttribute,messageButton,messageTool,setMessage} from '../i18n/dom.js'
+import {currentLanguage,t} from '../i18n/index.js'
 
 const azimuth={Front:0,Side:90,Back:180,Left:90,Right:-90}
 // A face camera pivots at the local origin and needs closer focus than a full body.
@@ -42,17 +44,32 @@ export function cameraMatch(read,write,done){
     write({[key]:clamp(value,lo,hi)},phase)
   }
   const projection=choose('Comparison projection',['Ortho','Perspective'],'Ortho',v=>write({ortho:v==='Ortho'}))
+  messageAttribute(projection,'aria-label','reference.camera.projection')
+  for(const choice of projection.children)
+    setMessage(choice.lastElementChild,choice.dataset.id==='Ortho'?'reference.ortho':'reference.camera.perspective')
   const info=span('ref-distance')
-  const reset=tool('RotateCcw','Reset reference camera',()=>write(null))
-  const row=div('ref-camera-row',projection,info,reset,button('Done',done,'Check','primary small'))
+  messageAttribute(info,'title','reference.camera.help')
+  const reset=messageTool('RotateCcw','reference.camera.reset',()=>write(null))
+  const row=div('ref-camera-row',projection,info,reset,messageButton('reference.done',done,'Check','primary small'))
   const fields=div('ref-fields')
   const refresh=[]
-  function field(key,name,unit,step){
-    const [min,max]=cameraLimits[key],label='Camera '+name.toLowerCase()
-    const track=attr(h('input','track'),{type:'range',min,max,step,'aria-label':label})
-    const value=attr(h('input'),{type:'number',min,max,step,'aria-label':label+' value'})
-    const box=stepper(track,value,span('u',unit),label,d=>update(key,+track.value+d*step))
-    const group=div('ref-field',span('',name),box)
+  function field(key,unit,step){
+    const [min,max]=cameraLimits[key],label='reference.camera.'+key
+    const values=()=>{
+      const field=t(label)
+      return {field:currentLanguage()==='en'?field.toLowerCase():field}
+    }
+    const track=attr(h('input','track'),{type:'range',min,max,step})
+    const value=attr(h('input'),{type:'number',min,max,step})
+    messageAttribute(track,'aria-label','reference.camera.adjust',values)
+    messageAttribute(value,'aria-label','reference.camera.value',values)
+    const box=stepper(track,value,span('u',unit),t('reference.camera.adjust',values()),d=>update(key,+track.value+d*step))
+    for(const [control,key] of [[box.firstElementChild,'reference.camera.decrease'],[box.lastElementChild,'reference.camera.increase']]){
+      messageAttribute(control,'aria-label',key,values)
+      messageAttribute(control,'title',key,values)
+    }
+    messageAttribute(box.querySelector('.pg-stepper-track'),'title','reference.camera.stepperHelp')
+    const group=div('ref-field',span('',message(label)),box)
     fields.append(group)
     track.oninput=()=>update(key,+track.value,'drag')
     track.onchange=()=>update(key,+track.value)
@@ -73,19 +90,19 @@ export function cameraMatch(read,write,done){
       box.style.setProperty('--amount',100*(v-min)/(max-min)+'%')
     })
   }
-  field('focal','Lens','mm',.5)
-  field('size','Size','%',.1)
-  field('yaw','Yaw','°',.1)
-  field('pitch','Pitch','°',.1)
-  field('roll','Roll','°',.1)
+  field('focal','mm',.5)
+  field('size','%',.1)
+  field('yaw','°',.1)
+  field('pitch','°',.1)
+  field('roll','°',.1)
   const panel=div('ref-camera',row,fields)
   function sync(show){
     panel.hidden=!show
     if(!show)return
     const c=read()
     for(const b of projection.children)pressed(b,b.dataset.id===(c.ortho?'Ortho':'Perspective'))
-    info.textContent=c.ortho?'Parallel projection':'Super 35 · '+distance(c).toFixed(2)+' m'
-    info.title='Lens changes camera distance to hold the model size. Size adjusts the framing.'
+    setMessage(info,c.ortho?'reference.camera.parallel':'reference.camera.distance',
+      c.ortho?undefined:{distance:distance(c).toFixed(2)})
     for(const fn of refresh)fn(c)
   }
   return {panel,sync}

@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 import {adjusted,sliders,motionGuard,protectedPoints,displaced} from '../../precision/solve/parameters.js'
 import {folded,step} from '../../precision/solve/step.js'
 import {median,location,clamp} from './transfer.js'
@@ -68,7 +69,7 @@ export async function fitCheeks(ctx,state,atlas,probe,progress=async()=>{}){
       hi:Math.min(p.hi,Math.max(0,bound-Math.max(...vals)))}
   }).filter(p=>p.hi-p.lo>=6)
   if(!params.length)return skip('Cheek controls already at limits.')
-  await progress('Measuring cheek contrast')
+  await progress(t('appearance.measureCheeks'))
   const rig=ctx.body.head,pins=protectedPoints(rig,state.head)
   const base=ctx.fitIdentity(false,state),anchor=base.head.anchor.slice()
   // Use the real studio lights, final material and saved hair. Probe the
@@ -112,7 +113,7 @@ export async function fitCheeks(ctx,state,atlas,probe,progress=async()=>{}){
   const volume=params.findIndex(p=>p.key==='buccalExtension')
   if(volume>=0){
     for(const fraction of [-.5,.5,-1,1]){
-      await progress('Testing buccal volume')
+      await progress(t('appearance.buccalVolume'))
       const p=params[volume]
       const candidate=params.map((_,i)=>i===volume?Math.round((fraction<0?p.lo:p.hi)*Math.abs(fraction)):0)
       const trial=evaluate(candidate,true)
@@ -122,7 +123,7 @@ export async function fitCheeks(ctx,state,atlas,probe,progress=async()=>{}){
   for(let pass=0;pass<6;pass++){
     const {x,r}=best,cols=[]
     for(const [j,p] of params.entries()){
-      await progress('Testing '+p.label.toLowerCase()+' · '+(pass+1)+' / 6')
+      await progress(t('appearance.testCheekParameter',{parameter:p.label,pass:pass+1}))
       const d=p.hi-x[j]>=14?14:x[j]-p.lo>=14?-14:p.hi-x[j]>x[j]-p.lo?p.hi-x[j]:p.lo-x[j]
       const trial=evaluate(x.map((v,k)=>j===k?v+d:v),false)
       cols.push(r.map((v,i)=>trial?Math.sqrt(weights[i])*(trial.r[i]-v)/d:0))
@@ -137,7 +138,7 @@ export async function fitCheeks(ctx,state,atlas,probe,progress=async()=>{}){
     for(const factor of [1,.5,.25]){
       const proposed=x.map((v,i)=>clamp(Math.round(v+factor*delta[i]),params[i].lo,params[i].hi))
       if(proposed.every((v,i)=>v===x[i]))break
-      await progress('Checking cheek shape and motion')
+      await progress(t('appearance.checkCheeks'))
       const trial=evaluate(proposed,true)
       if(trial&&trial.cost<best.cost-.05&&error(trial.r)<error(best.r)&&safe(trial.state.head)){
         best=trial;break

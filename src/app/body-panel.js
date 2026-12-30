@@ -1,3 +1,5 @@
+import {message,messageAttribute,messageButton,messageTool,setMessage} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 import {pinned,estimated,forgetEstimate,fitBounds} from './fit-targets.js'
 import {profileOffsets} from '../survey/profile.js'
 import {neckSections} from '../survey/neck.js'
@@ -7,7 +9,7 @@ import {rangeDialog} from './range-report.js'
 import {bodyDelta} from './body-delta.js'
 import {nativeBlendPanel} from './blend.js'
 import {surfaceControls} from '../survey/surface.js'
-import {sectionLabel} from './section-editor.js'
+import {sectionRegion} from './section-editor.js'
 import {legacyDetail} from '../survey/legacy.js'
 import {div,span,h,attr,icon,button,tool,select,toggle,choose,info,note,titleRow,section,groupBy,slider,component,row,pressed,fmt,clamp,round} from './ui.js'
 import {localControls} from '../epic/sculpt.js'
@@ -27,6 +29,7 @@ function regionalIdentity(ctx){
     ctx.open.set([ctx.tab,ctx.sub,"","Regional identity"].join("."),true)
     ctx.panel(true)
   })
+  messageAttribute(selectRegion.querySelector('select'),'aria-label','body.identityRegion')
   const defaults=designControls[key]??{}
   let seed,original
   function measured(){
@@ -43,9 +46,9 @@ function regionalIdentity(ctx){
       s.prior=null
     },phase,{measure:true,resetFit:true})
     return slider(ctx,{label:'Mode '+(i+1),min:-3,max:3,step:.01},read,set,
-      {tip:k,aria:k,places:3,saved:read})
+      {tip:k,places:3,saved:read,labelKey:'body.identityMode',labelValues:{number:i+1},localizeLabel:true})
   })
-  return section(ctx,'Regional identity',[info('Advanced Humanoit controls for Creator’s local shape modes. The ±3 editing interval is a studio setting. Paired limbs change together.'),selectRegion,...rows])
+  return section(ctx,'Regional identity',[info(message('body.identityHint')),selectRegion,...rows],false,null,'',message('body.identity'))
 }
 
 function muscleControl(ctx){
@@ -61,10 +64,10 @@ function muscleControl(ctx){
 }
 function rangeTools(ctx){
   return div('range-settings',
-    button('Body ranges',()=>ctx.preferences('ranges'),'Settings','secondary fill'),
-    button('Inspect target ranges',()=>rangeDialog(ctx),'Ruler','secondary fill'),
+    messageButton('settings.ranges',()=>ctx.preferences('ranges'),'Settings','secondary fill'),
+    messageButton('body.inspectRanges',()=>rangeDialog(ctx),'Ruler','secondary fill'),
     bodyDelta(ctx),
-    button('Reset body to neutral',()=>ctx.resetParametricBody(),'RotateCcw','secondary fill','Use the Creator neutral body and keep the current face, style and pose'))
+    messageButton('body.resetNeutral',()=>ctx.resetParametricBody(),'RotateCcw','secondary fill','body.resetNeutralHint'))
 }
 const unitFactor={cm:1,mm:10,in:1/2.54}
 function pinSet(ctx,ids,active){
@@ -79,6 +82,8 @@ function pinSet(ctx,ids,active){
 }
 function param(ctx,c){
   const k=c.id,epic=ctx.s.engine==='epic'
+  const labelKey=epic?'body.measurement.'+k:undefined
+  const label=()=>labelKey?t(labelKey):c.label
   const read=()=>ctx.s.targets[k]??(ctx.model.creatorValues||ctx.model.values)[k]
   const locked=()=>pinned(ctx.s,k)
   const factor=()=>c.metric?unitFactor[ctx.units]:1
@@ -100,9 +105,9 @@ function param(ctx,c){
   const title=()=>{
     const range=epic?ctx.bounds[k]:c
     const format=v=>fmt(v*factor(),2)+' '+suffix()
-    let txt=c.label+' · '+format(measured())
+    let txt=label()+' · '+format(measured())
     if(!c.diagnostic)txt+='\n'+format(range.min)+' – '+format(range.max)
-    if(epic&&Math.abs(measured()-value())>.005)txt+='\nWith sculpt  '+format(value())
+    if(epic&&Math.abs(measured()-value())>.005)txt+='\n'+t('body.withSculpt',{value:format(value())})
     return txt
   }
   // Keep the starting value reachable for the entire gesture, even when
@@ -116,16 +121,19 @@ function param(ctx,c){
   const el=slider(ctx,c,read,set,{
     inspect:{measured:value,pin:pin?on=>pinSet(ctx,[k],on):null,valid:()=>c.diagnostic||!ctx.fixed},
     pin,pinned:locked,readonly:c.diagnostic,places:epic?2:0,ends:epic&&ctx.showEnds,
-    continuous:epic,saved:target,current:target,restore,unit:suffix,factor,title,
+    continuous:epic,saved:target,current:target,restore,unit:suffix,factor,title,labelKey,localizeLabel:epic,
     bounds:()=>epic?fitBounds(ctx.pending?start??read():read(),ctx.bounds[k]):c,
-    actual:()=>estimated(ctx.s,k)?'Auto':epic&&locked()?fmt(measured()*factor(),2)+' actual':'',
+    actual:()=>estimated(ctx.s,k)?t('body.auto'):epic&&locked()?t('body.actual',{value:fmt(measured()*factor(),2)}):'',
     hover:epic?on=>ctx.hoverTape(on?k:null):null
   })
+  if(epic)el.dataset.search=c.label
   if(epic&&c.metric){
     const adjusted=span('sculpt-reading')
     el.append(adjusted)
     ctx.watch(()=>{
-      adjusted.textContent=(ctx.s.custom||ctx.s.detail.breasts||ctx.s.detail.glutes)&&Math.abs(value()-measured())>.03?'With sculpt '+fmt(value()*factor(),2)+' '+suffix():''
+      if((ctx.s.custom||ctx.s.detail.breasts||ctx.s.detail.glutes)&&Math.abs(value()-measured())>.03){
+        setMessage(adjusted,'body.withSculpt',{value:fmt(value()*factor(),2)+' '+suffix()})
+      }else adjusted.textContent=''
     })
   }
   return el
@@ -141,20 +149,22 @@ function fatFit(ctx){
       if(!pinned)s.solved=Array.from(ctx.model.raw)
     },'commit',{measure:pinned,resetFit:true,scene:pinned,panel:true})
   }
-  return div('fat-fit',
-    row('Fat fit',choose('Fat fit',[['stable','Stable'],['creator','Creator']],creator?'creator':'stable',change)),
-    info(creator?'Epic’s global fit can change skeletal proportions.':'Humanoit preserves the skeleton as volume changes.'))
+  const mode=choose('Fat fit',[['stable','Stable'],['creator','Creator']],creator?'creator':'stable',change)
+  messageAttribute(mode,'aria-label','body.fatFit')
+  setMessage(mode.firstElementChild.lastElementChild,'body.fatStable')
+  return div('fat-fit',row(message('body.fatFit'),mode),info(message(creator?'body.fatCreatorHint':'body.fatStableHint')))
 }
 export function bodyParams(ctx){
   const epic=ctx.s.engine==='epic'
-  const clear=button('Clear pins',()=>ctx.edit(s=>{for(const id in s.targets)if(pinned(s,id))delete s.targets[id]},'commit',{measure:true,resetFit:!ctx.s.ranges?.creatorFit}),'','link')
+  const clear=messageButton('body.clearPins',()=>ctx.edit(s=>{for(const id in s.targets)if(pinned(s,id))delete s.targets[id]},'commit',{measure:true,resetFit:!ctx.s.ranges?.creatorFit}),'','link')
   const count=span('pin-count')
-  const gear=pressed(tool('SlidersHorizontal','Body range tools',()=>{ctx.showRanges=!ctx.showRanges;ctx.panel(true)}),ctx.showRanges)
+  const gear=pressed(messageTool('SlidersHorizontal','body.rangeTools',()=>{ctx.showRanges=!ctx.showRanges;ctx.panel(true)}),ctx.showRanges)
   const panel=div('param-body')
   if(epic){
     ctx.watch(()=>{
       const ids=Object.keys(ctx.s.targets),n=ids.filter(k=>pinned(ctx.s,k)).length
-      count.textContent=n+' pinned'+(ids.length>n?' · '+(ids.length-n)+' auto':'')
+      const auto=ids.length-n
+      setMessage(count,auto?'body.pinSummary':'body.pinned',{count:n,auto})
       clear.disabled=n===0
     })
     panel.append(div('section-tools',count,clear,gear))
@@ -169,16 +179,16 @@ export function bodyParams(ctx){
       panel.append(row)
     }
     if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition'].includes(key))){
-      panel.append(div('section-tools',toggle('Apply Humanoit sculpt',!!ctx.s.custom,v=>ctx.edit(s=>s.custom=v,'commit',{panel:true})),
-        tool('Info','Additional shaping after the Creator fit',()=>ctx.notify('Switches the Sculpt panel edits on or off. Measurements and torso controls stay active.'))))
+      panel.append(div('section-tools',toggle(message('body.applySculpt'),!!ctx.s.custom,v=>ctx.edit(s=>s.custom=v,'commit',{panel:true})),
+        messageTool('Info','body.sculptHint',()=>ctx.notify(t('body.sculptToggleHint')))))
     }
     if(ctx.showRanges)panel.append(rangeTools(ctx))
     if(!ctx.file&&!ctx.s.prior&&!ctx.s.layers.length&&ctx.body.native?.identityNames&&Object.hasOwn(ctx.body.presets,ctx.s.preset))
       panel.append(regionalIdentity(ctx))
   }
   if(ctx.fixed){
-    panel.append(note('This is a fixed compatibility body. Convert it to edit individual dimensions.'),
-      div('pad',button('Fit parametric body',()=>ctx.convertFixed(),'UserRound','secondary fill')))
+    panel.append(note(message('body.fixedHint')),
+      div('pad',messageButton('body.fitParametric',()=>ctx.convertFixed(),'UserRound','secondary fill')))
   }
   for(const [group,controls] of Object.entries(groupBy(ctx.body.controls))){
     const ids=controls.filter(c=>!c.diagnostic).map(c=>c.id)
@@ -186,17 +196,22 @@ export function bodyParams(ctx){
       e.preventDefault();e.stopPropagation()
       pinSet(ctx,ids,!ids.every(k=>pinned(ctx.s,k)))
     },'pin group-pin'):null
+    const groupKey='body.group.'+group
+    const caption=epic?message(groupKey):group
     if(pin)ctx.watch(()=>{
       const n=ids.filter(k=>pinned(ctx.s,k)).length
       pressed(pin,n===ids.length);pin.classList.toggle('mixed',n>0&&n<ids.length)
-      pin.title=(n===ids.length?'Release ':'Pin ')+group
+      const action=n===ids.length?'body.releaseGroup':'body.pinGroup'
+      const values=()=>({name:t(groupKey)})
+      messageAttribute(pin,'title',action,values)
+      messageAttribute(pin,'aria-label',action,values)
     })
     const content=controls.map(c=>param(ctx,ctx.fixed?{...c,diagnostic:true}:c))
     if(epic&&!ctx.fixed&&group==='Global'&&ctx.body.native)content.splice(controls.findIndex(c=>c.id===27)+1,0,fatFit(ctx))
-    if(group==='Diagnostics')content.unshift(info('Measured from the fitted model. These values follow the other parameters.'))
+    if(group==='Diagnostics')content.unshift(info(message('body.diagnostics')))
     const fields=epic&&!ctx.fixed&&['Upper Torso','Lower Torso'].includes(group)
       ?torsoPanel(ctx,content,pin,unitFactor,group==='Lower Torso'):content
-    panel.append(section(ctx,group,fields,false,pin))
+    panel.append(section(ctx,group,fields,false,pin,'',caption))
   }
   return panel
 }
@@ -217,44 +232,50 @@ export const sculptOffsets={
 }
 export function customBody(ctx){
   const enabled=ctx.s.custom
+  const localized=(id,options={})=>({...options,labelKey:'sculpt.'+id,localizeLabel:true})
   const panel=div('param-body',div('pad',
-    toggle('Apply Humanoit sculpt',enabled,v=>ctx.edit(s=>s.custom=v,'commit',{panel:true})),
-    info('These offsets are applied after the Creator fit. Switching them off keeps your settings.')))
+    toggle(message('body.applySculpt'),enabled,v=>ctx.edit(s=>s.custom=v,'commit',{panel:true})),
+    info(message('sculpt.hint'))))
   if(!enabled)return panel
   const table=Object.fromEntries(localControls.map(([id,label,min=-100,max=100])=>[id,{id,label,min,max,unit:'%',step:1}]))
   for(const [group,ids] of Object.entries(groups))
-    panel.append(section(ctx,group,ids.map(id=>component(ctx,table[id],s=>s.detail,{inspect:true})),group!=='Lower body'))
+    panel.append(section(ctx,group,ids.map(id=>component(ctx,table[id],s=>s.detail,localized(id,{inspect:true}))),
+      group!=='Lower body',null,'',message('sculpt.'+group)))
   if(ctx.s.detail.sections){
     if(ctx.s.detail.sections.surface){
       const sliders=surfaceControls.map(([id,label,min,max,unit='mm'])=>
-        component(ctx,{id,label,min,max,unit,step:1,default:legacyDetail.sections.surface[id]},s=>s.detail.sections?.surface))
-      sliders.push(button('Restore torso shaping',()=>ctx.edit(s=>{
+        component(ctx,{id,label,min,max,unit,step:1,default:legacyDetail.sections.surface[id]},s=>s.detail.sections?.surface,
+          localized(id==='seatBlend'?'surfaceSeatBlend':id)))
+      sliders.push(messageButton('sculpt.restoreTorso',()=>ctx.edit(s=>{
         s.detail.sections.surface={...legacyDetail.sections.surface}
       },'commit',{panel:true}),'RotateCcw','secondary'))
-      panel.append(section(ctx,'Torso shaping',sliders,true))
+      panel.append(section(ctx,'Torso shaping',sliders,true,null,'',message('sculpt.Torso shaping')))
     }
     const rows=ctx.s.detail.sections.rows
     const index=Math.max(0,rows.findIndex(r=>r[0]===(ctx.sectionLevel??462)))
     const axes=['Width','Depth']
-    const controls=axes.map(k=>component(ctx,{label:k+' influence',id:'section'+k,unit:'%',min:0,max:150,step:1,default:100},s=>s.detail))
+    const controls=axes.map(k=>component(ctx,{label:k+' influence',id:'section'+k,unit:'%',min:0,max:150,step:1,default:100},s=>s.detail,localized('section'+k)))
     const local=axes.map((name,k)=>slider(ctx,{label:name+' adjustment',unit:'%',min:-30,max:30,step:.5},
       ()=>ctx.s.detail.sections.rows[index][k+1],
       (v,phase)=>ctx.edit(s=>s.detail.sections.rows[index][k+1]=v,phase),
-      {saved:s=>s.detail.sections?.rows.find(r=>r[0]===rows[index][0])?.[k+1]??0}))
+      localized('local'+name,{saved:s=>s.detail.sections?.rows.find(r=>r[0]===rows[index][0])?.[k+1]??0})))
     const {units}=ctx.s.detail.sections
     const legacy=units===legacyDetail.sections.units
-    const pick=select('Reference section',rows.map(([y],i)=>[String(i),legacy?sectionLabel(y):fmt(100*y/units,1)+'% from crown']),String(index),v=>{
+    const pick=select('',rows.map((_,i)=>[String(i),'']),String(index),v=>{
       ctx.sectionLevel=rows[+v][0]
       ctx.panel(true)
     })
-    const restore=button('Restore section',()=>ctx.edit(s=>{
+    const picker=messageAttribute(pick.querySelector('select'),'aria-label','sculpt.section')
+    rows.forEach(([y],i)=>setMessage(picker.options[i],legacy?'sculpt.legacySection':'sculpt.fromCrown',
+      legacy?()=>({region:t('bodyRegion.'+sectionRegion(y)),value:y+110}):{value:fmt(100*y/units,1)}))
+    const restore=messageButton('sculpt.restoreSection',()=>ctx.edit(s=>{
       const level=s.detail.sections.rows[index][0]
       const original=(legacy?legacyDetail.sections:ctx.origin.state.detail.sections)?.rows.find(r=>r[0]===level)
       if(original)s.detail.sections.rows[index]=original.slice()
     },'commit'),'RotateCcw','secondary')
-    panel.append(section(ctx,'Reference outline',[...controls,pick,...local,restore],true))
+    panel.append(section(ctx,'Reference outline',[...controls,pick,...local,restore],true,null,'',message('sculpt.Reference outline')))
     panel.append(section(ctx,'Arm sections',[['armCap','Shoulder taper'],['forearmTaper','Forearm taper'],['wristTaper','Wrist taper']].map(
-      ([id,label])=>component(ctx,{label,id,unit:'%',min:-30,max:30,step:.5},s=>s.detail)),false))
+      ([id,label])=>component(ctx,{label,id,unit:'%',min:-30,max:30,step:.5},s=>s.detail,localized(id))),false,null,'',message('sculpt.Arm sections')))
   }
   const profile=new Set(neckSections.map(([id])=>id))
   for(const name of ['Body profile','Neck profile','Landmark offsets']){
@@ -262,19 +283,19 @@ export function customBody(ctx){
       (profile.has(id)?'Neck profile':id in profileOffsets?'Body profile':'Landmark offsets')===name)
     panel.append(section(ctx,name,rows.map(([id,[label,min,max]])=>
       slider(ctx,{label,id,min,max,step:.1,unit:'mm'},()=>ctx.s.detail.survey?.[id]??0,
-        (v,p)=>ctx.edit(s=>(s.detail.survey??={})[id]=v,p),{inspect:true,saved:s=>s.detail.survey?.[id]??0})),false))
+        (v,p)=>ctx.edit(s=>(s.detail.survey??={})[id]=v,p),localized(id,{inspect:true,saved:s=>s.detail.survey?.[id]??0}))),
+      false,null,'',message('sculpt.'+name)))
   }
   return panel
 }
 export function bodyBlend(ctx){
   if(ctx.s.engine==='epic')return nativeBlendPanel(ctx)
-  return div('pad stack',info('Momentum has no body presets to blend.'))
+  return div('pad stack',info(message('blend.momentum')))
 }
 export function surveyPanel(ctx){
   const panel=div('param-body')
-  const tools=div('pad stack',titleRow('Standing measurements'),
-    info('These values follow the current pose. The optional target is interpolated at 154 cm from AIST’s 1997–98 adult female sample.'))
-  const compare=toggle('Show 154 cm survey targets',ctx.compareSurvey,v=>{ctx.compareSurvey=v;ctx.panel(true)})
+  const tools=div('pad stack',titleRow(message('survey.title')),info(message('survey.hint')))
+  const compare=toggle(message('survey.compare'),ctx.compareSurvey,v=>{ctx.compareSurvey=v;ctx.panel(true)})
   tools.append(compare)
   panel.append(tools)
   const rows=surveyReport(ctx.body,ctx.model)
@@ -285,11 +306,13 @@ export function surveyPanel(ctx){
     for(const r of list){
       const value=span('number')
       const target=span('target')
-      const el=div('read-row',span('metric-name',r.label),value,target)
-      el.title=r.method;table.append(el)
+      const el=div('read-row',span('metric-name',message('survey.name.'+r.id)),value,target)
+      el.dataset.search=r.label
+      messageAttribute(el,'title','survey.method.'+r.id)
+      table.append(el)
       fields.push({id:r.id,value,target})
     }
-    if(list.length)panel.append(section(ctx,label+' · '+list.length,table,status!=='unsupported'))
+    if(list.length)panel.append(section(ctx,label+' · '+list.length,table,status!=='unsupported',null,'',message('survey.'+status,{count:list.length})))
   }
   ctx.watch(()=>{
     const report=surveyReport(ctx.body,ctx.model)

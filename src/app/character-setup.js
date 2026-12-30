@@ -1,3 +1,4 @@
+import {languageControl,message,messageAttribute,messageButton,setMessage} from '../i18n/dom.js'
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {characterBase,characterPackages,characterInstallSize,missingCharacter,requiredKeys,sourceManifest} from '../../services/character-catalog.mjs'
 import decoder from '../../services/character-grooms/decoder-pins.json' with {type:'json'}
@@ -7,6 +8,7 @@ import {attr,button,div,h,icon,info,span} from './ui.js'
 import {editorFileSize} from './editor-file-size.js'
 import {libraryStatus} from '../platform/content.js'
 import {packageSize,transferPackage,terms} from './package-install.js'
+import {t} from '../i18n/index.js'
 import './editor.css'
 import './packages.css'
 
@@ -22,19 +24,19 @@ export function characterSetup(options={}){
 }
 async function openSetup({referenceOnly=false,startup=false}){
   if(!await ensureCompanion('packages'))return
-  const dialog=attr(h('dialog','window package-window character-setup'),{'aria-label':'Editor files'})
+  const dialog=messageAttribute(h('dialog','window package-window character-setup'),'aria-label','packages.editorFiles')
   const lifetime=new AbortController()
-  const progress=attr(h('progress'),{max:1,value:0,'aria-label':'Download progress'})
-  const title=h('h3','','Checking installed files…')
+  const progress=messageAttribute(attr(h('progress'),{max:1,value:0}),'aria-label','packages.progress')
+  const title=h('h3','',message('packages.checking'))
   const status=attr(info(''),{role:'status'})
   const list=h('ul','character-options')
-  const install=button('Download',run,'Download','primary')
-  const cancel=button('Close',close,'','secondary')
-  const recheck=button('Check again',()=>check(),'RefreshCw','secondary')
+  const install=messageButton('common.download',run,'Download','primary')
+  const cancel=messageButton('common.close',close,'','secondary')
+  const recheck=messageButton('common.check',()=>check(),'RefreshCw','secondary')
   const notice=div('character-terms')
   let task,ready=false,coreReady=false,installed=false,queue=[],verified=[]
   progress.hidden=install.hidden=recheck.hidden=true
-  dialog.append(div('modal-top',h('h2','',icon('Download'),'Editor files')),
+  dialog.append(div('modal-top',h('h2','',icon('Download'),message('packages.editorFiles')),languageControl()),
     div('modal-main',title,list,notice,progress,status),div('modal-bottom',recheck,cancel,install))
   const done=new Promise(resolve=>{
     dialog.onclose=()=>{lifetime.abort();task?.abort();dialog.remove();resolve({ready,coreReady,installed,verified})}
@@ -50,7 +52,7 @@ async function openSetup({referenceOnly=false,startup=false}){
     if(!task)return dialog.close()
     task.abort()
     cancel.disabled=true
-    status.textContent='Cancelling…'
+    setMessage(status,'packages.cancelling')
   }
   function render({present,installed:models},missing){
     const groups=referenceOnly?[]:character.filter(item=>item.outputs.some(key=>!present.includes(key)))
@@ -60,24 +62,23 @@ async function openSetup({referenceOnly=false,startup=false}){
     queue=[...groups,...addons]
     coreReady=referenceOnly||!missingCharacter(present).length
     ready=coreReady&&!queue.length
-    if(startup&&coreReady&&!ready)cancel.lastElementChild.textContent='Open editor'
+    if(startup&&coreReady&&!ready)setMessage(cancel.lastElementChild,'packages.openEditor')
     const service=currentCompanion()?.services?.packages
     const tools=!service||service.tools===true
     const {total,needsDecoder}=editorFileSize(groups,addons,tools)
-    title.textContent=ready?'All files verified':total?
-      'Up to '+packageSize(total)+' of editor files':'Prepare files on this computer'
+    setMessage(title,ready?'packages.allVerified':total?'packages.size':'packages.prepare',{size:packageSize(total)})
     // A DNA or texture archive can feed multiple converters. Count it once.
     let counted=0
     list.replaceChildren(...queue.map((item,index)=>{
       const cumulative=item.sources?characterInstallSize(groups.slice(0,index+1)):counted+item.bytes
       const bytes=cumulative-counted
       counted=cumulative
-      return h('li','character-row',span('',item.title),span('hint',bytes?packageSize(bytes):'Local build'))
+      return h('li','character-row',span('',item.title),span('hint',bytes?packageSize(bytes):message('packages.localBuild')))
     }))
     recheck.hidden=true
     notice.replaceChildren()
     if(queue.length){
-      if(startup&&coreReady)notice.append(h('p','hint','The editor is ready. You can finish these optional downloads later in Settings → Integrations → Packages.'))
+      if(startup&&coreReady)notice.append(h('p','hint',message('packages.readyOptional')))
       if(needsDecoder)notice.append(h('p','hint',tools?
         'Companion installs the Oodle '+decoder.version+' decoder from Epic Games if needed. Missing Python tools download separately.':
         'Update Companion for automatic setup of Python and the Oodle decoder from Epic Games.'))
@@ -85,7 +86,7 @@ async function openSetup({referenceOnly=false,startup=false}){
       const sources=[...publishers.values()].map(item=>terms({...item,license:item.publisher}))
       notice.append(h('p','hint','By choosing Download, you agree to the terms from ',
         sources.flatMap((source,i)=>i?[' · ',source]:[source]),'.'))
-      if(groups.length)notice.append(h('p','hint',link('Package sources',sourceManifest)))
+      if(groups.length)notice.append(h('p','hint',link(message('packages.sources'),sourceManifest)))
     }
     install.hidden=!queue.length
     install.disabled=false
@@ -93,7 +94,7 @@ async function openSetup({referenceOnly=false,startup=false}){
   async function check(){
     if(task)return
     coreReady=ready=false
-    cancel.lastElementChild.textContent='Close'
+    setMessage(cancel.lastElementChild,'common.close')
     recheck.disabled=install.disabled=true
     try{
       const result=await localFetch('packages',characterBase,{cache:'no-store',signal:lifetime.signal},{interactive:false})
@@ -117,7 +118,7 @@ async function openSetup({referenceOnly=false,startup=false}){
       return true
     }catch(error){
       if(lifetime.signal.aborted)return
-      title.textContent='Could not check the local installation'
+      setMessage(title,'packages.checkFailed')
       status.textContent=error.message
       recheck.hidden=false
     }finally{recheck.disabled=false}
@@ -126,10 +127,10 @@ async function openSetup({referenceOnly=false,startup=false}){
     if(task||install.disabled||!queue.length)return
     task=new AbortController()
     recheck.disabled=install.disabled=true
-    cancel.lastElementChild.textContent='Cancel'
+    setMessage(cancel.lastElementChild,'common.cancel')
     progress.hidden=false
     progress.value=0
-    let message=''
+    let downloadError=''
     try{
       for(const [index,item] of queue.entries()){
         task.signal.throwIfAborted()
@@ -143,32 +144,33 @@ async function openSetup({referenceOnly=false,startup=false}){
           await transferPackage(item,item.route,task.signal,(bytes=0,label)=>{
             if(label)stage=label
             progress.value=(index+(item.bytes?Math.min(.95,bytes/item.bytes):0))/queue.length
-            status.textContent=prefix+' · '+(bytes>0&&bytes<item.bytes?Math.floor(100*bytes/item.bytes)+'%':stage||'Verifying…')
+            status.textContent=prefix+' · '+(bytes>0&&bytes<item.bytes?Math.floor(100*bytes/item.bytes)+'%':stage||t('packages.verifying'))
           })
         }catch(error){
           // Only independent extras may fail without stopping the queue.
           // Recheck the store at the end before offering to open the editor.
           if(task.signal.aborted||item.outputs?.some(key=>requiredKeys.includes(key)))throw error
-          message||=item.title+' · '+error.message
+          downloadError||=item.title+' · '+error.message
           row.classList.remove('active')
-          row.lastElementChild.textContent='Failed'
+          setMessage(row.lastElementChild,'packages.failed')
           continue
         }
         installed=true
         row.classList.remove('active')
-        row.lastElementChild.textContent='Verified'
+        setMessage(row.lastElementChild,'packages.verified')
         progress.value=(index+1)/queue.length
       }
-      status.textContent='Verifying all files…'
+      setMessage(status,'packages.verifyingAll')
     }catch(error){
-      message=task.signal.aborted?'Cancelled. Download again to resume.':error.message
+      downloadError=task.signal.aborted?t('packages.cancelled'):error.message
     }finally{
       task=null
       progress.hidden=true
       cancel.disabled=false
-      cancel.lastElementChild.textContent='Close'
+      setMessage(cancel.lastElementChild,'common.close')
       if(await check()){
-        status.textContent=ready?'':message||'Some files still need preparation.'
+        if(ready||downloadError)status.textContent=ready?'':downloadError
+        else setMessage(status,'packages.incomplete')
         if(ready)dialog.close()
       }
     }

@@ -21,7 +21,7 @@ export function prepare(scan,turn=0){
   g.computeBoundingBox()
   const size=g.boundingBox.getSize(new Vector3()),c=g.boundingBox.getCenter(new Vector3())
   const k=960/Math.max(size.x,size.y)
-  if(!Number.isFinite(k)||!k)throw Error('Empty surface')
+  if(!Number.isFinite(k)||!k)throw Object.assign(Error('Empty surface'),{messageKey:'surfaceFit.empty'})
   g.translate(-c.x,-c.y,-c.z).scale(k,k,k)
   return g
 }
@@ -30,7 +30,7 @@ export async function register(g,p,points){
   const pos=g.attributes.position.array,t=g.index.array,u=new Vector3(),v=new Vector3(),w=new Vector3(),q=new Vector3()
   const top=g.boundingBox.max.z+1
   for(const [id,label] of anchors){
-    if(!points[id]?.every(Number.isFinite))throw Error('Missing mark · '+label)
+    if(!points[id]?.every(Number.isFinite))throw Object.assign(Error('Missing mark · '+label),{messageKey:'surfaceFit.missingMark',anchor:id})
     const [x,y]=points[id]
     ray.origin.set((x+.5-450)/.9,(450-y-.5)/.9,top)
     let z=-Infinity
@@ -39,7 +39,7 @@ export async function register(g,p,points){
       if(X<Math.min(pos[j],pos[k],pos[l])||X>Math.max(pos[j],pos[k],pos[l]))continue
       if(ray.intersectTriangle(u.fromArray(pos,j),v.fromArray(pos,k),w.fromArray(pos,l),false,q))z=Math.max(z,q.z)
     }
-    if(!Number.isFinite(z))throw Error('Off the surface · '+label)
+    if(!Number.isFinite(z))throw Object.assign(Error('Off the surface · '+label),{messageKey:'surfaceFit.offSurface',anchor:id})
     a.push(ray.origin.x,ray.origin.y,z);b.push(...point(p,id).toArray())
   }
   const fit=solveAlignment(a,b)
@@ -47,7 +47,7 @@ export async function register(g,p,points){
   let sum=0
   for(let i=0;i<a.length;i+=3)sum+=u.fromArray(a,i).applyMatrix4(matrix).distanceToSquared(v.fromArray(b,i))
   const rms=Math.sqrt(sum/anchors.length)
-  if(!(rms<9))throw Error('Alignment error exceeds 9 mm. Check the marks and orientation.')
+  if(!(rms<9))throw Object.assign(Error('Alignment error exceeds 9 mm. Check the marks and orientation.'),{messageKey:'surfaceFit.alignmentFailed'})
   return {matrix:matrix.toArray(),rms}
 }
 
@@ -64,7 +64,7 @@ export function targetSurface(g,registration){
       index[n++]=index[j];index[n++]=index[j+1];index[n++]=index[j+2]
     }
   }
-  if(!n)throw Error('No surface inside the face region')
+  if(!n)throw Object.assign(Error('No surface inside the face region'),{messageKey:'surfaceFit.noSurface'})
   return new MeshBVH(geometry(p,index.subarray(0,n)))
 }
 

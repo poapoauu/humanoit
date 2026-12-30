@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 import {fitProfile} from './fit-profile.js'
 import {fitGlutes} from './fit-glutes.js'
 import {fitNeck} from './fit-neck.js'
@@ -12,14 +13,14 @@ export async function fitBody(ctx,original,views,modes,progress){
   const results=[],glutesOnly=modes.includes('glutes')
   const scores=m=>views.map(v=>v.score(m))
   const model=s=>ctx.fitIdentity(false,s)
-  await progress('Checking stance and projection',true)
+  await progress(t('fit.stance'),true)
   const support=supportFeet(ctx.body,model(original),views)
   let state=modes.includes('pose')?seedPose(ctx,original,views):original
   if(!support.valid(model(state)))state=original
   async function calibrate(){
     const m=model(state)
     for(const view of views){
-      await progress('Checking '+view.angle.toLowerCase()+' outline')
+      await progress(t('fit.checkViewOutline',{angle:t('reference.view.'+view.angle)}))
       view.calibrate(m)
     }
   }
@@ -34,7 +35,7 @@ export async function fitBody(ctx,original,views,modes,progress){
   const baseline=scores(model(original))
   for(const mode of modes){
     if(mode==='glutes')continue
-    await progress('Preparing '+mode+' fit',true)
+    await progress(t('fit.preparing',{mode:t('fit.mode.'+mode)}),true)
     const m=model(state)
     const before=scores(m)
     const height=m.creatorValues?.[0]
@@ -70,7 +71,7 @@ export async function fitBody(ctx,original,views,modes,progress){
       // indirect changes through correlated leg and torso sliders.
       if(!pose&&height!=null)residual.push((m.creatorValues[0]-height)*2)
       return {model:m,residual}
-    },(pass,i,n)=>progress('Fitting '+mode+' · pass '+(pass+1)+(n?' · '+(i+1)+'/'+n:'')))
+    },(pass,i,n)=>progress(t('fit.pass',{mode:t('fit.mode.'+mode),pass:pass+1,progress:n?' · '+(i+1)+'/'+n:''})))
     const {start,count}=result
     const {end=start,after=before}=best??{}
     const changed=(best?.changed??0)+Number(pose&&state.pose!==original.pose)
@@ -87,7 +88,7 @@ export async function fitBody(ctx,original,views,modes,progress){
     if(fit){state=fit.state;results.push(fit.info)}
   }
   if(ctx.body.engine==='epic'&&modes.includes('body')&&state.custom){
-    await progress('Checking the full profile',true)
+    await progress(t('fit.fullProfile'),true)
     const fit=await fitProfile(ctx,state,views,baseline,support,progress)
     if(fit){state=fit.state;results.push(fit.info)}
   }

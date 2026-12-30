@@ -1,3 +1,4 @@
+import {currentLanguage,t} from '../../i18n/index.js'
 import {fitLight} from './fit-light.js'
 import {fitCheeks} from './cheeks.js'
 import {fitBrows} from '../auto-align/fit-brows.js'
@@ -92,29 +93,29 @@ async function fitColors(ctx,state,pair,data,step){
   try{
     const {uv,toPixel}=projection(ctx,pair,data,model)
     const atlas=readAtlas(uv,data.photo),goal=measure(atlas)
-    if(goal.cheek[0]<15||goal.cheek[1]<10||goal.chin[0]<15)throw Error('Use a brighter front photo with visible cheeks and chin.')
-    await step('Separating pigment and highlights')
+    if(goal.cheek[0]<15||goal.cheek[1]<10||goal.chin[0]<15)throw Error(t('appearance.brightPhoto'))
+    await step(t('appearance.pigment'))
     const base=state.look
     let look=estimate(base,atlas,goal,data,toPixel)
     await prepareMakeup(look.creatorMakeup)
-    await step('Measuring the studio render')
+    await step(t('appearance.studioRender'))
     test=probe(ctx,pair.item(),uv)
     const initial=test.read({...base,shade:'studio'},model)
     if(initial.cheek.every(v=>v<12)||initial.chin.every(v=>v<12))
-      throw Error('Unable to measure the skin. Check Studio lighting and textures.')
+      throw Error(t('appearance.measureSkin'))
     const start=loss(goal,initial,base.lipMap)
     let best={error:Infinity}
     for(let pass=0;pass<5;pass++){
-      await step((base.lipMap?'Matching skin · ':'Matching skin and lips · ')+(pass+1)+' / 5')
+      await step(t(base.lipMap?'appearance.matchSkin':'appearance.matchLips',{pass:pass+1}))
       const measured=test.read(look,model),error=loss(goal,measured,base.lipMap)
       if(error<best.error)best={look,measured,error}
       look=refine(best.look,goal,best.measured,pass<2?1:.55)
     }
-    await step('Checking appearance')
+    await step(t('appearance.check'))
     const improved=best.error<start
     return {state:improved?{...state,look:best.look}:state,info:{
       changed:improved?1:0,start,end:improved?best.error:start,goal,initial,measured:improved?best.measured:initial,
-      reason:improved?undefined:'Color fit did not improve.'}}
+      reason:improved?undefined:t('appearance.colorUnchanged')}}
   }finally{test?.dispose()}
 }
 
@@ -122,25 +123,25 @@ async function fitColors(ctx,state,pair,data,step){
 // so a stored freckle stays on its final patch of skin. Commit only once.
 export async function solveAppearance(ctx,pair,mode='skin'){
   if(ctx.loading||ctx.pending)return
-  if(!pair.item())return ctx.notify('Add a front face reference first.',true)
-  if(ctx.motion.active||ctx.comparing)return ctx.notify('Stop playback and close Compare first.',true)
+  if(!pair.item())return ctx.notify(t('appearance.addFront'),true)
+  if(ctx.motion.active||ctx.comparing)return ctx.notify(t('appearance.stopCompare'),true)
   const original=ctx.s
-  if(!['skin','cheeks','brows','light','all'].includes(mode))throw Error('Unknown appearance layer.')
+  if(!['skin','cheeks','brows','light','all'].includes(mode))throw Error(t('appearance.unknownLayer'))
   if(mode!=='skin'&&(isRigged(original)||!original.head))
-    return ctx.notify('Identity locked. Select Skin only to fit colors.',true)
+    return ctx.notify(t('appearance.skinOnly'),true)
   let cancelled=false
   const cancel=e=>{if(e.key==='Escape'){e.stopImmediatePropagation();cancelled=true}}
   const step=async label=>{
-    ctx.dom.busy.textContent=label+' · Esc to cancel'
+    ctx.dom.busy.textContent=t('fit.cancelHint',{stage:label})
     await new Promise(r=>setTimeout(r,16))
     if(cancelled||ctx.s!==original)throw new DOMException('Cancelled','AbortError')
   }
-  const fit=await ctx.task('Reading front reference…',async()=>{
+  const fit=await ctx.task(t('appearance.readFront'),async()=>{
     window.addEventListener('keydown',cancel,true)
     try{
       const data=await detect(pair.layer.querySelector('img'),true,pair.item().flip)
       if(data.error)throw Error(data.error)
-      await step('Projecting the fitted face')
+      await step(t('appearance.projectFace'))
       let state=ctx.snapshot()
       const info={}
       async function apply(key,promise){
@@ -158,7 +159,7 @@ export async function solveAppearance(ctx,pair,mode='skin'){
       if(mode==='all'||mode==='skin')await apply('skin',fitColors(ctx,state,pair,data,step))
       // Evaluate strand contrast against the actual fitted skin.
       if(mode==='all'||mode==='brows')await apply('brows',fitBrows(ctx,state,data,step))
-      await step('Checking fitted layers')
+      await step(t('appearance.checkLayers'))
       return {state,info}
     }catch(e){
       if(e.name==='AbortError')return {cancelled:true}
@@ -170,7 +171,7 @@ export async function solveAppearance(ctx,pair,mode='skin'){
     }
   })
   if(!fit||original!==ctx.s)return
-  if(fit.cancelled)return ctx.notify('Appearance solve cancelled.')
+  if(fit.cancelled)return ctx.notify(t('appearance.cancelled'))
   const {state,info}=fit
   const changes=Object.entries(info).filter(([,result])=>result.changed)
   if(changes.length){
@@ -180,7 +181,10 @@ export async function solveAppearance(ctx,pair,mode='skin'){
     },'commit',{panel:true})
     if(original!==ctx.s)return
     const unchanged=Object.keys(info).filter(k=>!info[k].changed)
-    ctx.notify('Fitted '+changes.map(([key])=>key).join(', ')+(unchanged.length?' · Unchanged '+unchanged.join(', '):'')+' · Undo to restore')
-  }else ctx.notify(Object.values(info).map(i=>i.reason).filter(Boolean).join(' ')||'No reliable improvement.')
+    const layerList=keys=>new Intl.ListFormat(currentLanguage()).format(keys.map(key=>t('appearance.layer.'+key)))
+    const summary=[t('appearance.fitted',{layers:layerList(changes.map(([key])=>key))})]
+    if(unchanged.length)summary.push(t('appearance.unchanged',{layers:layerList(unchanged)}))
+    ctx.notify([...summary,t('fit.undo')].join(' · '))
+  }else ctx.notify(Object.values(info).map(i=>i.reason).filter(Boolean).join(' ')||t('appearance.noChange'))
   return {...info.skin,layers:info}
 }

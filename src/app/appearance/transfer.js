@@ -1,9 +1,10 @@
+import {t} from '../../i18n/index.js'
 import {mapSize as N,packFaceMap} from '../../skin/face-map.js'
 
 export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
 export const median=a=>quantile(a,.5)
 export function quantile(values,f){
-  if(!values.length)throw Error('Face outside the reference. Run Auto Align first.')
+  if(!values.length)throw Error(t('appearance.faceOutside'))
   return values.sort((a,b)=>a-b)[Math.floor((values.length-1)*f)]
 }
 const mm=180/N
@@ -74,7 +75,7 @@ export const middle=(colors,f=.5)=>[0,1,2].map(k=>quantile(colors.map(c=>c[k]),f
 export function measure(atlas){
   return Object.fromEntries(Object.entries(zones).map(([key,zone])=>{
     const samples=patch(atlas,zone)
-    if(samples.length<24)throw Error('Front photo needs both cheeks, lips and chin. Check alignment.')
+    if(samples.length<24)throw Error(t('appearance.photoCoverage'))
     return [key,middle(samples)]
   }))
 }

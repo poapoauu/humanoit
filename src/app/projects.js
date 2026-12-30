@@ -1,4 +1,5 @@
 import {launcher,saveAs,unsavedChanges} from './nixie/project-dialogs.js'
+import {t} from '../i18n/index.js'
 import {bundle,readProject,listProjects,rememberSavedProject,normalizeProject,saveOutfit,forkProjectHistory} from './storage.js'
 import {engineFor,stateFor} from './runtime.js'
 import {resetPoint} from './reset.js'
@@ -55,7 +56,7 @@ export function projectWorkspace(ctx){
     // The inert editor and modal protect the snapshot through the disk write.
     const folder=projectStore.folder
     let error
-    const ok=await ctx.task('Saving project…',async()=>{
+    const ok=await ctx.task(t('project.saving'),async()=>{
       try{
         if(projectStore.authorize)await projectStore.authorize()
         const snapshot=ctx.snapshot(true)
@@ -66,7 +67,7 @@ export function projectWorkspace(ctx){
         const thumb=await ctx.motion.still(()=>thumbnail(ctx))
         const bytes=await bundle(snapshot,thumb)
         const saved=await projectStore.save(file,bytes,version,folderId)
-        if(!saved.version||saved.file!==file)throw Error('Could not verify the saved file.')
+        if(!saved.version||saved.file!==file)throw Error(t('project.verifySaveFailed'))
         let historyError=false
         if(copying){
           ctx.s.hairHistoryId=snapshot.hairHistoryId
@@ -79,26 +80,26 @@ export function projectWorkspace(ctx){
         remember()
         if(ctx.motion.dynamic)ctx.motion.rememberRoutine()
         ctx.repaint();ctx.dom.library()
-        ctx.notify(historyError?'Project saved. Could not copy recent hairstyles and outfits.':'Saved '+file,historyError)
+        ctx.notify(historyError?t('project.recentHistoryFailed'):t('project.savedNamed',{name:file}),historyError)
         if(snapshot.hairHistoryId&&snapshot.look.clothing!==false&&snapshot.wardrobe?.items.some(i=>i.visible)){
           try{await saveOutfit(snapshot.wardrobe,thumb,snapshot.hairHistoryId)}
-          catch{ctx.notify('Project saved. Could not update recent outfits.',true)}
+          catch{ctx.notify(t('project.recentOutfitsFailed'),true)}
         }
         return true
       }catch(e){error=e}
     })
-    if(!ok)throw error||Error('Finish the current operation before saving.')
+    if(!ok)throw error||Error(t('project.finishOperation'))
   }
   async function save(asNew=false){
     if(ctx.loading)return false
     if(ctx.hairPreview){
-      ctx.notify('Apply or leave the hairstyle preview before saving the project.')
+      ctx.notify(t('project.finishHairPreview'))
       return false
     }
     const {file,version,folderId}=ctx.origin
     let message='',retry=false
     if(!asNew&&file&&folderId!==projectStore.id){
-      message='This project belongs to another folder. Save a new copy here.'
+      message=t('project.otherFolder')
     }else if(!asNew&&file?.endsWith('.humanoit')){
       try{await write(file,version,undefined,folderId);return true}
       catch(e){
@@ -154,7 +155,7 @@ export function projectWorkspace(ctx){
   async function switchSession(session,closing=false){
     if(session===active)return true
     const next=session.parked
-    if(!closing&&ctx.hairPreview)throw Error('Apply or leave the hairstyle preview before switching projects.')
+    if(!closing&&ctx.hairPreview)throw Error(t('project.finishHairPreviewSwitch'))
     if(!closing&&!ctx.clothing.confirmReplace())return false
     const current=park()
     const restoreTests=ctx.clothing.clearTests()
@@ -180,19 +181,19 @@ export function projectWorkspace(ctx){
   function switchTo(session){
     if(session===active)return true
     if(!sessions.includes(session))return false
-    return ctx.task('Switching project…',()=>switchSession(session))
+    return ctx.task(t('project.switching'),()=>switchSession(session))
   }
   function open(row){
     const {fresh,file,id,preset,external,folderId=projectStore.id}=row
     const match=projects().find(p=>file&&p.file===file&&p.folderId===folderId||id&&p.id===id)
     if(match)return switchTo(match.session)
     if(external)return ctx.importAny(external)
-    return ctx.task(fresh?'Creating project…':'Opening '+(file||row.name)+'…',async()=>{
+    return ctx.task(fresh?t('project.creating'):t('project.openingNamed',{name:file||row.name}),async()=>{
       if(file)return activate(await readWorkspaceProject(file,(await engineFor('epic')).library,folderId))
       if(id){
         ctx.saved=await listProjects()
         const item=ctx.saved.find(saved=>saved.id===id)
-        if(!item)throw Error('Browser save unavailable. Refresh the project list.')
+        if(!item)throw Error(t('project.browserSaveUnavailable'))
         const state=normalizeProject(item.state,(await engineFor(item.state.engine)).library)
         return activate({state,id})
       }
@@ -229,7 +230,7 @@ export function projectWorkspace(ctx){
     if(!await guard())return
     const index=sessions.indexOf(active)
     const neighbor=sessions[index+1]||sessions[index-1]
-    if(neighbor)return ctx.task('Closing project…',()=>switchSession(neighbor,true))
+    if(neighbor)return ctx.task(t('project.closing'),()=>switchSession(neighbor,true))
     ctx.motion.stop()
     select({closed:true})
     leaving=true

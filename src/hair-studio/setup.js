@@ -1,6 +1,7 @@
 import {web} from '../platform/host.js'
 import {companionEnabled} from '../platform/companion.js'
-import {attr,button,div,h,info,span} from '../app/ui.js'
+import {message as text,messageAttribute,messageButton,setMessage} from '../i18n/dom.js'
+import {attr,div,h,info,span} from '../app/ui.js'
 import {hairRequest} from './service.js'
 import './setup.css'
 import './progress.css'
@@ -36,10 +37,9 @@ async function refresh(command){
   if(views.size&&status?.safeHairSetup?.state==='installing')timer=setTimeout(refresh,1500)
 }
 
-const credits=(label='Package terms and credits')=>attr(h('a','',label),{
-  'aria-label':'Package terms and credits',
+const credits=label=>messageAttribute(attr(h('a','',label??text('hairSetup.credits')),{
   href:'./licenses/SAFE-Hair.txt',target:'_blank',rel:'noopener noreferrer'
-})
+}),'aria-label','hairSetup.credits')
 const backends={metal:'Metal',mps:'Metal',cuda:'CUDA',cpu:'CPU'}
 export const hairDevice=status=>backends[status?.safeHairSetup?.backend]
 function size(bytes){
@@ -55,37 +55,37 @@ function components(list,details){
     if(!bytes&&!note&&details.pythonDownloadBytes>0)runtime.push(name)
     else rows.push(h('li','hair-setup-row',label,span('hair-setup-source',host||''),span('hair-setup-count',bytes?size(bytes):'')))
   }
-  if(runtime.length)rows.push(h('li','hair-setup-row',span('',runtime.join(' + ')),span('hair-setup-source','Runtime'),
+  if(runtime.length)rows.push(h('li','hair-setup-row',span('',runtime.join(' + ')),span('hair-setup-source',text('hairSetup.runtime')),
     span('hair-setup-count','≤ '+size(details.pythonDownloadBytes))))
   list.replaceChildren(...rows)
 }
 
 export function hairSetup(signal,onStatus){
-  const title=h('h3','','3D hair generation')
+  const title=h('h3','',text('hairSetup.title'))
   const state=span('hair-setup-state')
   const message=attr(info(''),{role:'status'})
-  const bar=attr(h('progress'),{'aria-label':'SAFE-Hair installation'})
+  const bar=messageAttribute(h('progress'),'aria-label','hairSetup.progress')
   const count=span('hair-setup-count')
   const progress=div('hair-setup-progress',div('hair-fit-track',bar),count)
-  const terms=attr(h('ul','hair-setup-terms'),{'aria-label':'SAFE-Hair components'})
+  const terms=messageAttribute(h('ul','hair-setup-terms'),'aria-label','hairSetup.parts')
   const notice=h('p','hint hair-setup-notice','By clicking Download, you accept the ',credits('package terms'),
     ' and agree to use SAFE-Hair only for internal, noncommercial research.')
   notice.id='hair-terms-'+crypto.randomUUID()
   let revision,cancelId
-  const install=button('Download',async()=>{
+  const install=messageButton('common.download',async()=>{
     if(install.disabled||request||review.hidden)return
     install.disabled=check.disabled=true
     review.hidden=true
     message.hidden=false
-    message.textContent='Starting SAFE-Hair installation…'
+    setMessage(message,'hairSetup.starting')
     card.scrollIntoView({block:'nearest'})
     await refresh({accepted:true,revision})
   },'Download','primary')
   install.setAttribute('aria-describedby',notice.id)
   const summary=span('hair-setup-state')
   const review=div('hair-setup-confirm',terms,notice,div('hair-setup-actions',install,summary))
-  const check=button('Check again',()=>load(),'RefreshCw','link')
-  const stopInstall=button('Cancel installation',async()=>{
+  const check=messageButton('common.check',()=>load(),'RefreshCw','link')
+  const stopInstall=messageButton('hairSetup.cancel',async()=>{
     if(!cancelId||stopInstall.disabled||posting)return
     // Only a status GET may be in flight while this action is available.
     stop()
@@ -109,14 +109,13 @@ export function hairSetup(signal,onStatus){
     scope.hidden=!ready
     header.hidden=ready&&!!onStatus
     message.hidden=header.hidden||canInstall&&!details.message
-    state.textContent=ready?('Ready'+(device?' · '+device:'')):
-      working?'Installing…':error||phase==='error'?'Check setup':canInstall?'Optional':'Unavailable'
-    const upgrade=web?'Update Humanoit Companion to use SAFE-Hair. Quit the old app, disconnect, then choose Connect to get the latest version.':
-      'Set HUMANOIT_SAFE_HAIR_HOME to the local SAFE-Hair folder and restart the hair service.'
-    const text=error||details?.message||(ready?'SAFE-Hair runs on this computer.':
-      !details?upgrade:working?'Setting up SAFE-Hair on this computer…':canInstall?
-        'Install SAFE-Hair to turn portraits into editable strands on this computer.':'SAFE-Hair is unavailable on this computer.')
-    if(message.textContent!==text)message.textContent=text
+    setMessage(state,ready?(device?'hairSetup.readyDevice':'hairSetup.ready'):
+      working?'hairSetup.installing':error||phase==='error'?'hairSetup.check':canInstall?'packages.optional':'companion.solverUnavailable',{device})
+    const detail=error||details?.message
+    if(detail){
+      if(message.textContent!==detail)message.textContent=detail
+    }else setMessage(message,ready?'hairSetup.local':!details?(web?'hairSetup.upgrade':'hairSetup.home'):
+      working?'hairSetup.settingUp':canInstall?'hairSetup.offer':'hairSetup.unavailable')
     progress.hidden=!working
     actions.hidden=working&&!cancelId||header.hidden||!!canInstall
     check.hidden=working
@@ -129,7 +128,7 @@ export function hairSetup(signal,onStatus){
       if(Number.isFinite(bytes)&&totalBytes>0){
         bar.max=totalBytes
         bar.value=bytes
-        count.textContent=size(bytes)+' of '+size(totalBytes)
+        setMessage(count,'hairSetup.transfer',{done:size(bytes),total:size(totalBytes)})
       }else{
         bar.removeAttribute('value')
         count.textContent=bytes>0?size(bytes):''
@@ -138,7 +137,8 @@ export function hairSetup(signal,onStatus){
     if(canInstall){
       const {downloadBytes,pythonDownloadBytes}=details
       const total=(downloadBytes||0)+(pythonDownloadBytes||0)
-      summary.textContent=total?(pythonDownloadBytes?'Up to ':'')+size(total):''
+      if(total&&pythonDownloadBytes)setMessage(summary,'hairSetup.upTo',{size:size(total)})
+      else summary.textContent=total?size(total):''
       notice.title=details.notice
       components(terms,details)
     }

@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 import {SRGBColorSpace,Vector3,WebGLRenderTarget} from 'three'
 import {cameraForReference} from '../reference-camera.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
@@ -35,11 +36,11 @@ export async function fitIris(ctx,state,target,camera,valid,progress){
     return irisFractions(await detect(canvas,true))
   }
   try{
-    await progress('Measuring iris position',true)
+    await progress(t('fit.measureIris'),true)
     const before=await read(model)
     if(!before)return
     const result=await refineIris(target,before,param,async d=>{
-      await progress('Fitting iris position',true)
+      await progress(t('fit.fitIris'),true)
       const candidate=change(d),m=ctx.fitIdentity(false,candidate)
       if(valid(candidate,m))return read(m)
     })

@@ -1,4 +1,6 @@
-import {button,choose,div,info,readFile,section,slider,titleRow,toggle} from './ui.js'
+import {choose,div,info,readFile,section,slider,titleRow,toggle} from './ui.js'
+import {message,messageAttribute,messageButton,setMessage} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 import {faceAngles,facePlacement,photoRotation} from './reference-data.js'
 import {faceDocument} from '../precision/document.js'
 
@@ -14,7 +16,7 @@ async function fitMesh(ctx){
     finally{ctx.draw()}
     fitDialog(file,doc,ctx.body.head.direct,result=>{
       ctx.edit(s=>s.head=result,'commit',{panel:true})
-      ctx.notify('Applied face fit. Undo restores the previous shape.')
+      ctx.notify(t('precisionReference.fitApplied'))
     })
   }catch(e){ctx.error(e)}
 }
@@ -33,11 +35,13 @@ export function referencePanel(ctx,ui){
     orient(angle)
     await pair.asset.add(file)
   }
-  const top=div('pad stack',titleRow('Face photos'),
-    button('Compare front and profile',()=>board.showFaces(),'Columns2','secondary fill'),
-    info('Use Split or Overlay in the preview while editing. Photos and alignment save with the project.'),
-    choose('Reference angle',faceAngles,angle,v=>{orient(v);ctx.panel(true)}),
-    button(image?'Replace image':'Choose image',chooseImage,'Image','secondary fill'))
+  const angles=choose('Reference angle',faceAngles,angle,v=>{orient(v);ctx.panel(true)})
+  messageAttribute(angles,'aria-label','precisionReference.angle')
+  for(const choice of angles.children)setMessage(choice.lastElementChild,'reference.view.'+choice.dataset.id)
+  const top=div('pad stack',titleRow(message('precisionReference.photos')),
+    messageButton('precisionReference.compare',()=>board.showFaces(),'Columns2','secondary fill'),
+    info(message('precisionReference.compareHint')),angles,
+    messageButton(image?'precisionReference.replace':'precisionReference.choose',chooseImage,'Image','secondary fill'))
   const out=[top]
   if(image){
     const edit=(write,phase='commit')=>{
@@ -51,29 +55,32 @@ export function referencePanel(ctx,ui){
       ['rotation',{label:'Rotation',unit:'°',...photoRotation}]
     ]
     out.push(section(ctx,'Image alignment',[
-      button('Auto Align',async()=>{await board.showFaces(angle);await board.runFit(pair)},'Scan','primary fill','Fit this face reference in the preview'),
+      messageButton('precisionReference.align',async()=>{await board.showFaces(angle);await board.runFit(pair)},'Scan','primary fill','precisionReference.alignTip'),
       ...controls.map(([key,control])=>{
         const factor=control.unit==='mm'?1000:1
         return slider(ctx,control,()=>factor*(pair.item()?.[key]??0),
-          (v,phase)=>edit(item=>item[key]=v/factor,phase),{saved:s=>factor*(s.attachments[pair.key]?.[key]??facePlacement()[key])})
+          (v,phase)=>edit(item=>item[key]=v/factor,phase),
+          {labelKey:'precisionReference.'+key,localizeLabel:true,saved:s=>factor*(s.attachments[pair.key]?.[key]??facePlacement()[key])})
       }),
       div('precision-actions',
-        button('Center',()=>edit(item=>{item.x=item.y=0}),'Focus','secondary'),
-        button('Reset',()=>edit(item=>{
+        messageButton('precisionReference.center',()=>edit(item=>{item.x=item.y=0}),'Focus','secondary'),
+        messageButton('precisionReference.reset',()=>edit(item=>{
           const defaults=facePlacement(),saved=ctx.origin.state.attachments[pair.key]
           for(const k of Object.keys(defaults))item[k]=saved?.[k]??defaults[k]
         }),'RotateCcw','secondary')),
-      button('Remove image',()=>ctx.edit(s=>delete s.attachments[pair.key],'commit',{scene:false,panel:true}),'Trash2','secondary fill')
-    ],true))
+      messageButton('precisionReference.remove',()=>ctx.edit(s=>delete s.attachments[pair.key],'commit',{scene:false,panel:true}),'Trash2','secondary fill')
+    ],true,null,'',message('precisionReference.alignment')))
     out.push(section(ctx,'Single viewport',[
-      toggle('Show reference',!!ui.showPhoto,v=>{ui.showPhoto=v;ctx.guides.paint()}),
-      slider(ctx,{label:'Opacity',min:0,max:100,step:1,unit:'%'},()=>ui.photoOpacity,v=>{ui.photoOpacity=v;ctx.guides.paint()}),
-      info('Close comparisons to drag points directly on the model. Use the matching camera angle to see its photo.')
-    ],true))
+      toggle(message('precisionReference.show'),!!ui.showPhoto,v=>{ui.showPhoto=v;ctx.guides.paint()}),
+      slider(ctx,{label:'Opacity',min:0,max:100,step:1,unit:'%'},()=>ui.photoOpacity,v=>{ui.photoOpacity=v;ctx.guides.paint()},
+        {labelKey:'precisionReference.opacity',localizeLabel:true}),
+      info(message('precisionReference.viewportHint'))
+    ],true,null,'',message('precisionReference.viewport')))
   }
-  const fit=button('Fit from GLB or OBJ',()=>fitMesh(ctx),'ScanFace','secondary fill')
+  const fit=messageButton('precisionReference.fit',()=>fitMesh(ctx),'ScanFace','secondary fill')
   fit.disabled=ctx.s.head.preset.startsWith('dna:')
-  out.push(section(ctx,'3D reference',[fit,info(fit.disabled?'Mesh fitting requires a built-in identity.':'Mark the eye corners, nose and chin on a head mesh. Review the fit before applying.')],true))
+  out.push(section(ctx,'3D reference',[fit,info(message(fit.disabled?'precisionReference.fitDisabled':'precisionReference.fitHint'))],
+    true,null,'',message('precisionReference.mesh')))
   return out
 }
 export function photoGuide(ctx,center,px){

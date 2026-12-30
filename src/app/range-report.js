@@ -1,4 +1,5 @@
-import {div,span,button,h,fmt,download,slug,info,tool,attr} from './ui.js'
+import {div,span,h,fmt,download,slug,info} from './ui.js'
+import {message,messageAttribute,messageButton,messageTool} from '../i18n/dom.js'
 import './range-report.css'
 
 // Probe engine bounds against the visible identity without perturbing the
@@ -23,30 +24,32 @@ export function rangeReport(ctx){
 }
 export function rangeDialog(ctx){
   const report=rangeReport(ctx),{settings}=report
-  const dialog=attr(h('dialog','window limits-window'),{'aria-label':'Body target ranges'})
+  const dialog=messageAttribute(h('dialog','window limits-window'),'aria-label','bodyRanges.title')
   const close=()=>dialog.close()
   dialog.onclose=()=>dialog.remove()
-  const title=div('modal-top',h('h2','','Body target ranges'),tool('X','Close dialog',close))
+  const title=div('modal-top',h('h2','',message('bodyRanges.title')),messageTool('X','common.closeDialog',close))
   const status=div('limits-status',
-    span('','Height '+fmt(report.heightTarget??report.height,2)+' cm'+(report.heightTarget!==null?' pinned':'')),
-    span('','Scale '+fmt(report.scale,4)),
-    span('',settings.scaleByHeight?'Scaled by height':'Fixed ranges'),
-    span('',settings.creatorFit?'Creator fat fit':'Stable fat fit'),
-    span('',settings.unlock?'Unlocked ×'+fmt(settings.multiplier,2):'Standard limits'))
+    span('',message(report.heightTarget!==null?'bodyRanges.heightPinned':'bodyRanges.height',{value:fmt(report.heightTarget??report.height,2)})),
+    span('',message('bodyRanges.scale',{value:fmt(report.scale,4)})),
+    span('',message(settings.scaleByHeight?'bodyRanges.heightScaled':'bodyRanges.fixed')),
+    span('',message(settings.creatorFit?'bodyRanges.creator':'bodyRanges.stable')),
+    span('',message(settings.unlock?'bodyRanges.unlocked':'bodyRanges.standard',{value:fmt(settings.multiplier,2)})))
   const table=h('table','limits-table'),rows=h('tbody')
-  const columns=['Measurement','Source','Fixed','At this height','Current limits','Pinned','Fitted','Sculpted']
-  const row=h('tr','',columns.map(x=>h('th','',x)))
+  const columns=['measurement','source','fixedColumn','atHeight','current','pinned','fitted','sculpted']
+  const row=h('tr','',columns.map(key=>h('th','',message('bodyRanges.'+key))))
   table.append(h('thead','',row),rows)
   const bounds=range=>fmt(range.min,2)+' – '+fmt(range.max,2)
   const cell=n=>n==null?'—':fmt(n,2)
   for(const c of report.rows){
-    const line=h('tr','',h('th','',c.label),[c.origin,bounds(c.fixed),bounds(c.default),c.editable?bounds(c.active):'Read only',cell(c.target),cell(c.fit),cell(c.sculpt)].map(txt=>h('td','',txt)))
+    const line=h('tr','',h('th','',message('body.measurement.'+c.id)),
+      [c.origin==='DNA'?c.origin:message('bodyRanges.sweep'),bounds(c.fixed),bounds(c.default),
+        c.editable?bounds(c.active):message('bodyRanges.readonly'),cell(c.target),cell(c.fit),cell(c.sculpt)].map(txt=>h('td','',txt)))
     if(c.target!=null)line.classList.add('constrained')
     if(c.editable&&(c.fit<c.active.min||c.fit>c.active.max))line.children[6].classList.add('outside')
     rows.append(line)
   }
-  const text=info('All lengths use cm. Fat, Muscularity and Masculine/Feminine have no units. The standard limits come from the body DNA and Creator’s global control sweep. They bound the target you can enter. Other adjustments can produce a fit outside those limits.')
-  const footer=div('modal-bottom',button('Download exact values',()=>download(JSON.stringify(report,null,2),slug(report.model)+'-ranges.json','application/json'),'Download','secondary'),button('Done',close,'','primary'))
+  const text=info(message('bodyRanges.hint'))
+  const footer=div('modal-bottom',messageButton('bodyRanges.download',()=>download(JSON.stringify(report,null,2),slug(report.model)+'-ranges.json','application/json'),'Download','secondary'),messageButton('bodyRanges.done',close,'','primary'))
   dialog.append(title,div('limits-context',status,text),div('limits-scroll',table),footer)
   document.body.append(dialog)
   dialog.showModal()

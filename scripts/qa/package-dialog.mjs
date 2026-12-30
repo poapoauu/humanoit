@@ -9,7 +9,7 @@ import {managed,modelRoute} from '../../services/package-catalog.mjs'
 const bundle=await build({entryPoints:['src/app/character-setup.js'],write:false,bundle:true,
   loader:{'.css':'empty'},format:'iife',globalName:'setup',define:{'import.meta.env.MODE':'"test"'}})
 const browser=await chromium.launch({channel:'chrome'})
-const page=await browser.newPage({viewport:{width:1024,height:768}})
+const page=await browser.newPage({locale:'en-US',viewport:{width:1024,height:768}})
 const errors=[]
 page.on('pageerror',e=>errors.push(e.message))
 page.setDefaultTimeout(5000)

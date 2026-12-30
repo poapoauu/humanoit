@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 import {pinned} from '../fit-targets.js'
 import {neckSections} from '../../survey/neck.js'
 import {maskEdges,meshSpan,refineEdge} from './geometry.js'
@@ -101,7 +102,7 @@ export async function fitNeck(body,state,modes,side,model,scores,support,baselin
     }
   }
   if(!params.length)return
-  await progress('Fitting neck and shoulders',true)
+  await progress(t('fit.fitNeck'),true)
   const before=scores(initial)
   const controls={params,probe:1,quantum:.1,penalty:.018,iterations:5,refresh:2,
     change(x){
@@ -163,7 +164,7 @@ export async function fitNeck(body,state,modes,side,model,scores,support,baselin
       if(throat)add(span?span.width-(hi-lo):.06)
     }
     return {model:m,residual}
-  },()=>progress('Fitting neck and shoulders'))
+  },()=>progress(t('fit.fitNeck')))
   if(!best||best.end>result.start*.96)return
   // Show the same fine landmarks used in this pass instead of the
   // coarse nose and eye estimates used for full-body registration.

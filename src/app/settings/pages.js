@@ -1,3 +1,4 @@
+import {message,messageAttribute,messageButton,setMessage} from '../../i18n/dom.js'
 import {packagesPage} from './packages.js'
 import {attr,button,choose,div,fmt,h,info,pressed,select,span,titleRow,toggle} from '../ui.js'
 import {captureSizes,textureSizes,units} from '../preferences.js'
@@ -18,47 +19,49 @@ function check(label,value,change,help){
 function editor(ctx,draft,change){
   const height=ctx.stage.figure.geometry.boundingBox.max.y*100
   const readout=h('output')
-  const sample=div('settings-ruler',div('split',span('','Current height'),readout),div('settings-ticks'))
+  const sample=div('settings-ruler',div('split',span('',message('settings.height')),readout),div('settings-ticks'))
   const buttons=choose('Measurement units',units,draft.units,value=>{
     change('units',value)
     refresh()
   })
+  messageAttribute(buttons,'aria-label','settings.units')
   function refresh(){
     for(const b of buttons.children)pressed(b,b.dataset.id===draft.units)
     const factor={mm:10,cm:1,in:1/2.54}[draft.units]
     readout.textContent=fmt(height*factor,draft.units==='mm'?0:1)+' '+draft.units
   }
   refresh()
-  const reset=button('Reset panel widths',()=>{
+  const reset=messageButton('settings.resetWidths',()=>{
     change('toolsleftWidth',0)
     change('propertiesrightWidth',0)
     reset.disabled=true
-    reset.lastChild.textContent='Default widths'
+    setMessage(reset.lastChild,'settings.defaultWidths')
   },'RotateCcw','secondary')
   reset.disabled=!draft.toolsleftWidth&&!draft.propertiesrightWidth
-  return div('settings-editor',h('h3','','Measurement units'),buttons,sample,
-    check('Show slider limits',draft.showEnds,v=>change('showEnds',v),
-      'Show minimum and maximum values below body sliders.'),
-    option('Workspace',reset,'Character editor and Properties panels.'),
-    check('Collapse character editor',draft.toolsCollapsed,v=>change('toolsCollapsed',v),
-      'Keep the section icons visible when the tools are collapsed.'))
+  return div('settings-editor',h('h3','',message('settings.units')),buttons,sample,
+    check(message('settings.showLimits'),draft.showEnds,v=>change('showEnds',v),
+      message('settings.showLimitsHelp')),
+    option(message('settings.workspace'),reset,message('settings.workspaceHelp')),
+    check(message('settings.collapse'),draft.toolsCollapsed,v=>change('toolsCollapsed',v),
+      message('settings.collapseHelp')))
 }
 
 function bodyRanges(draft,change){
   const write=(key,value)=>change('ranges',{...draft.ranges,[key]:value})
   const slider=attr(h('input'),{type:'range',min:1,max:5,step:.1,'aria-label':'Range multiplier'})
+  messageAttribute(slider,'aria-label','settings.rangeMultiplier')
   const output=h('output')
   slider.value=draft.ranges.multiplier
   const update=()=>output.textContent=fmt(slider.valueAsNumber,1)+'×'
   slider.oninput=()=>{write('multiplier',slider.valueAsNumber);update()}
   update()
-  const multiplier=div('settings-multiplier',div('split',span('','Range multiplier'),slider,output),
-    info('The fitted measurement may differ from targets outside the trained range.'))
+  const multiplier=div('settings-multiplier',div('split',span('',message('settings.rangeMultiplier')),slider,output),
+    info(message('settings.rangeHint')))
   multiplier.hidden=!draft.ranges.unlock
   return div('',
-    check('Show measurements',draft.ranges.showMeasurements,v=>write('showMeasurements',v),'Display measurement guides for pinned targets.'),
-    check('Scale ranges by height',draft.ranges.scaleByHeight,v=>write('scaleByHeight',v),'Adjust target limits to the character’s height.'),
-    check('Unlock body ranges',draft.ranges.unlock,v=>{write('unlock',v);multiplier.hidden=!v},'Extend the limits on body sliders.'),
+    check(message('settings.measurements'),draft.ranges.showMeasurements,v=>write('showMeasurements',v),message('settings.measurementsHint')),
+    check(message('settings.scaleRanges'),draft.ranges.scaleByHeight,v=>write('scaleByHeight',v),message('settings.scaleRangesHint')),
+    check(message('settings.unlockRanges'),draft.ranges.unlock,v=>{write('unlock',v);multiplier.hidden=!v},message('settings.unlockRangesHint')),
     multiplier)
 }
 
@@ -104,17 +107,19 @@ function fabric(ctx,draft,change,studio){
 export function viewportPages(ctx,draft,change){
   const epic=ctx.s.engine==='epic'
   const flag=(key,label,description)=>check(label,draft[key],v=>change(key,v),description)
+  const routine=select('',routines,draft.routine,v=>change('routine',v))
+  messageAttribute(routine.querySelector('select'),'aria-label','settings.previewRoutine')
   return [
       {id:'overlays',title:'Overlays',fields:['ruler','allBones'],aliases:'guides pose skeleton bones',
-        content:div('',flag('ruler','Height ruler','Show a scale beside the character in full-body views.'),
-          flag('allBones','Show all joints in Rig view','Include secondary joints in Rig view and the Skeleton tool.'))},
+        content:div('',flag('ruler',message('settings.heightRuler'),message('settings.heightRulerHint')),
+          flag('allBones',message('settings.allJoints'),message('settings.allJointsHint')))},
       {id:'camera',title:'Camera',fields:['camera'],project:true,aliases:'lens fov clipping projection zoom orbit',
         content:cameraPanel(ctx,draft,change)},
       {id:'studio',title:'Studio one-piece',fields:['studioOnePiece'],aliases:'clothing suit colour',
         content:fabric(ctx,draft,change,true)},
       epic&&{id:'playback',title:'Playback',fields:['routine','sitting.fullBake'],aliases:'animation motion dynamic preview cache',
-        content:div('',option('Preview routine',select('Preview routine',routines,draft.routine,v=>change('routine',v)),'The five-second loop in Body.'),
-          flag('sitting.fullBake','Bake full clip before playback','Cache the entire Sitting clip first. Turn off for a quicker start with possible pauses.'))}
+        content:div('',option(message('settings.previewRoutine'),routine,message('settings.previewRoutineHint')),
+          flag('sitting.fullBake',message('settings.fullBake'),message('settings.fullBakeHint')))}
   ].filter(Boolean)
 }
 
@@ -125,7 +130,11 @@ export function settingsPages(ctx,session,integrations,changed){
   function change(key,value){session.change(key,value);changed()}
   const epic=ctx.s.engine==='epic'
   const flag=(key,label,description)=>check(label,draft[key],v=>change(key,v),description)
-  const size=(key,label,choices)=>select(label,choices,draft[key],v=>change(key,+v))
+  const size=(key,label,choices)=>{
+    const control=select('',choices,draft[key],v=>change(key,+v))
+    messageAttribute(control.querySelector('select'),'aria-label',label)
+    return control
+  }
   return [
     {title:'General',icon:'SlidersHorizontal',pages:[
       {id:'editor',title:'Editor',fields:['units','showEnds','toolsCollapsed','toolsleftWidth','propertiesrightWidth'],aliases:'measurements cm mm in inches centimeters millimeters range limits',
@@ -136,10 +145,10 @@ export function settingsPages(ctx,session,integrations,changed){
     {title:'Viewport',icon:'Monitor',pages:viewportPages(ctx,draft,change)},
     {title:'Export',icon:'Download',pages:[
       {id:'capture',title:'Image capture',fields:['captureSize','transparentPNG'],aliases:'screenshot snapshot',
-        content:div('',option('PNG resolution',size('captureSize','PNG resolution',captureSizes),'Size of the longest edge.'),
-          flag('transparentPNG','Transparent background','Hide the backdrop and floor in captured images.'))},
+        content:div('',option(message('settings.pngResolution'),size('captureSize','settings.pngResolution',captureSizes),message('settings.pngResolutionHint')),
+          flag('transparentPNG',message('settings.transparent'),message('settings.transparentHint')))},
       {id:'textures',title:'Textures',fields:['textureSize','baseLayerColor'],aliases:'resolution maps glb colour',
-        content:div('',option('Texture size per tile',size('textureSize','Texture size',textureSizes)),fabric(ctx,draft,change,false))}
+        content:div('',option(message('export.textureSize'),size('textureSize','settings.textureSize',textureSizes)),fabric(ctx,draft,change,false))}
     ]},
     {title:'Integrations',icon:'LockKeyhole',pages:[packagesPage(),web&&companionPage(session,change),mcpPage(ctx.assistant),...integrations.pages]}
   ].map(group=>({...group,pages:group.pages.filter(Boolean)}))

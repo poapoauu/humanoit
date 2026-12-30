@@ -4,6 +4,7 @@ import {companionPurpose} from './install-instructions.js'
 import {installCompanion} from '../companion.js'
 import {companionAccess} from './companion-access.js'
 import {accessNotice} from '../../app/companion-access.js'
+import {currentLanguage} from '../../i18n/index.js'
 import {newGrant,validGrant,loadGrant,saveGrant,forgetGrant,rememberPreference} from './companion-grant.js'
 
 const base='http://127.0.0.1:5868'
@@ -80,7 +81,7 @@ function approve(signal,remember,offline){
         if(done)return
         if(data.service!=='humanoit-companion'||data.protocol!==1)throw Error()
         if(remember&&data.supportsRemember===true)query.set('remember','1')
-        popup.location.replace(base+'/connect?'+query)
+        popup.location.replace(base+'/connect?'+query+'#lang='+encodeURIComponent(currentLanguage()))
       }).catch(()=>finish(null,offline))
   })
 }

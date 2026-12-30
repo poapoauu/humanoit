@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 // Both sets of points use y up. Fit camera-plane translation and scale as
 // nuisance variables, so a smaller photo cannot make a person shorter.
 export function register(rows,face){
@@ -18,7 +19,7 @@ export function register(rows,face){
   const height=(c*dot+s*cross)/energy
   const x=tx-height*(c*sx-s*sy),y=ty-height*(s*sx+c*sy)
   if(!(height>=.01&&height<=100&&Math.abs(x)<=100&&Math.abs(y)+height/2<=100))
-    throw Error('Could not register this view. Check the angle and crop.')
+    throw Error(t('fit.registrationFailed'))
   return {placement:face?{x,y,height,rotation:-angle*180/Math.PI}:{x,y:y-height/2,height},
     transform:p=>({x:x+height*(c*p.x-s*p.y),y:y+height*(s*p.x+c*p.y)})}
 }

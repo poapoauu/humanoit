@@ -1,7 +1,9 @@
-import {attr,button,div,h,pressed} from './ui.js'
+import {attr,div,h,pressed} from './ui.js'
 import {propertyInspector} from './inspector.js'
 import {handle} from './nixie/panels.js'
 import {pref} from './preferences.js'
+
+import {messageAttribute,messageButton} from '../i18n/dom.js'
 
 export const tabs=[['Body','UserRound'],['Face','ScanFace'],['Eyes','Eye'],['Hair','Scissors'],['Hands','Hand'],['Feet','Footprints'],['Style','Palette'],['Clothing','Shirt'],['Pose','PersonStanding'],['Dynamics','Activity'],['Animation','Play']]
 
@@ -9,9 +11,10 @@ export function sections(nav,engine,select){
   nav.replaceChildren()
   for(const [tab,ico] of [['Presets','Library'],...tabs]){
     if(engine!=='epic'&&!['Presets','Body','Style','Clothing','Pose'].includes(tab))continue
-    const btn=button(tab,select?()=>select(tab):null,ico,'library-entry mode',tab)
+    const key='section.'+tab.toLowerCase()
+    const btn=messageButton(key,select?()=>select(tab):null,ico,'library-entry mode',key)
     btn.dataset.id=tab
-    btn.setAttribute('aria-label',tab)
+    messageAttribute(btn,'aria-label',key)
     if(!select){
       btn.disabled=true
       pressed(btn,tab==='Body')

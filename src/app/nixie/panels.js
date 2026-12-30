@@ -1,4 +1,5 @@
 import {attr,clamp,div,icon,h} from '../ui.js'
+import {message,messageAttribute} from '../../i18n/dom.js'
 import {pref,setPref} from '../preferences.js'
 
 export function handle(root,panel,left,scope=''){
@@ -48,8 +49,10 @@ export function filterFields(ctx,fields,keep){
   const rows=[...fields.querySelectorAll('.param,.axes,.sk-row,.read-row,.color-row')]
   if(!keep)ctx.fieldQuery=''
   if(rows.length<5)return
-  const input=attr(h('input'),{type:'search',placeholder:'Filter controls','aria-label':'Filter controls'})
-  const empty=div('hint pad','No matching controls')
+  const input=attr(h('input'),{type:'search'})
+  messageAttribute(input,'placeholder','editor.filterControls')
+  messageAttribute(input,'aria-label','editor.filterControls')
+  const empty=div('hint pad',message('editor.noMatchingControls'))
   fields.append(empty)
   const initial=new Map(groups.map(g=>[g,g.open]))
   function filter(){
@@ -58,7 +61,7 @@ export function filterFields(ctx,fields,keep){
     for(const row of rows){
       const name=row.querySelector('label,.line-label,.metric-name')?.textContent||row.textContent
       const title=row.closest('details')?.querySelector('summary')?.textContent||''
-      row.hidden=!(title+' '+(row.dataset.search||name)).toLowerCase().includes(query)
+      row.hidden=!(title+' '+name+' '+(row.dataset.search||'')).toLowerCase().includes(query)
     }
     for(const g of groups){
       const children=rows.filter(row=>g.contains(row))

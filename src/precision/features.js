@@ -1,3 +1,5 @@
+import {t} from '../i18n/index.js'
+
 // Vertex IDs refer to the neutral SKM_Face. Paired features are listed on
 // the character's left. The editor projects their real right-side partners.
 export const groups={
@@ -29,6 +31,8 @@ export function newPoints(head,layer,id,mirror){
 }
 export function locationName(head,id){
   const pair=head.mirrorVertex(id)
-  const d=definition.get(id)??definition.get(pair)
-  return d?d.label+(id===pair?'':definition.has(id)?' · L':' · R'):'Surface '+id
+  const known=definition.has(id)?id:pair
+  if(!definition.has(known))return t('precisionPoint.surface',{id})
+  const name=t('precisionPoint.name.'+known)
+  return id===pair?name:t(id===known?'faceMarker.side.L':'faceMarker.side.R',{name})
 }

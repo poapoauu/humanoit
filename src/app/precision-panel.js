@@ -6,10 +6,19 @@ import {button,choose,div,section,slider,titleRow,clamp} from './ui.js'
 import {pointPanel} from './precision-points.js'
 import {referencePanel} from './precision-reference.js'
 import {gazePad,setGaze} from './gaze.js'
+import {message,messageAttribute,messageButton,setMessage} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 import './precision-panel.css'
 
 const sides=['left','right']
+const eyeControlIds=new Set(anatomy.Eyes.map(control=>control.id))
 const regions=['Skeleton','Tissue','Brows','Eyes','Nose','Lips','Cheeks','Chin','Outline','Upper jaw','Lower jaw']
+const regionKey=region=>'precision.region.'+region
+function localizeChoices(node,key,labelKey){
+  messageAttribute(node,'aria-label',key)
+  for(const choice of node.children)setMessage(choice.lastElementChild,labelKey(choice.dataset.id))
+  return node
+}
 export function precisionState(ctx){
   return ctx.precision??={mode:'Regions',region:'Eyes',side:'Both',group:'Eyes',vertex:3896,mirror:true,photoOpacity:48,angle:'Front'}
 }
@@ -45,7 +54,8 @@ export function anatomyRows(ctx,controls,shapeEdit,side='Both'){
     return slider(ctx,{id,label,min:-100,max:100,step:.5},mean,(v,phase)=>shapeEdit(id,phase,s=>{
       const diff=v-mean()
       for(const k of active)setValue(s,k,id,clamp(read(k)+diff,-100,100))
-    }),{bounds:()=>({min:gap()-100,max:100-gap()}),disabled:()=>gap()>=100,
+    }),{labelKey:(eyeControlIds.has(id)?'eyeShape.':'anatomy.')+id,
+      localizeLabel:true,bounds:()=>({min:gap()-100,max:100-gap()}),disabled:()=>gap()>=100,
       saved:s=>active.map(k=>s.head.anatomy?.[k]?.[id]??0),
       restore:base=>ctx.edit(s=>active.forEach(k=>setValue(s,k,id,base.head.anatomy?.[k]?.[id]??0)))})
   })
@@ -53,40 +63,44 @@ export function anatomyRows(ctx,controls,shapeEdit,side='Both'){
 function regionPanel(ctx,ui,shapeEdit,shapeRow){
   const {region,side}=ui
   const regionLabel=({Eyes:'Eye',Lips:'Lip',Cheeks:'Cheek'})[region]||region
+  const regionValues=()=>({region:t(regionKey(region))})
   const controls=anatomy[region]
   const {apply,presets}=regionPresets(ctx,region,side)
-  const frame=button('Frame '+region.toLowerCase(),()=>frameRegion(ctx,region),'Focus','link')
-  const intro=div('pad stack',titleRow('Region',frame),
-    choose('Shape region',regions,region,v=>{
+  const frame=button(message('precision.frame',()=>({region:t(regionKey(region)).toLowerCase()})),()=>frameRegion(ctx,region),'Focus','link')
+  const intro=div('pad stack',titleRow(message('precision.region'),frame),
+    localizeChoices(choose('Shape region',regions,region,v=>{
       ui.region=v;ui.visitedPoints=false;ctx.panel();ctx.repaint()
       if(['eyes','mouth'].includes(ctx.crop))frameRegion(ctx,v)
-    },'precision-grid'),
+    },'precision-grid'),'precision.shapeRegion',regionKey),
     region==='Lips'?lipTools(ctx):null,
-    titleRow('Character’s side'),choose('Character side',['Both','Left','Right'],side,v=>{
+    titleRow(message('precision.sideHeading')),localizeChoices(choose('Character side',['Both','Left','Right'],side,v=>{
       ui.side=v;ctx.panel(true)
       if(region==='Eyes'&&ctx.crop==='eyes')frameRegion(ctx,region)
-    }),titleRow(region==='Lips'?'Lip shape presets':regionLabel+' presets',button('Defaults',()=>apply({}),'RotateCcw','link')),
+    }),'precision.side',id=>'reference.view.'+id),
+    titleRow(message('precision.presets',regionValues),messageButton('precision.defaults',()=>apply({}),'RotateCcw','link')),
     div('chip-grid',presets))
   const result=[intro]
   if(region==='Lips')result.push(
-    section(ctx,'Mouth size and position',ctx.body.head.controls.filter(c=>c.group==='Mouth').map(shapeRow)),
+    section(ctx,'Mouth size and position',ctx.body.head.controls.filter(c=>c.group==='Mouth').map(shapeRow),false,null,'',message('precision.mouthPosition')),
     lipMaterialPanel(ctx))
-  if(region==='Skeleton')result.push(div('pad bal-info','Set Open jaw or Shift jaw in Expression to see the pivot and glide controls in motion. Check the bite in profile after changing either jaw.'))
-  if(region==='Tissue')result.push(div('pad bal-info','Under-cheek depth draws the skin inward below the cheekbone. Cheek pad lift shifts fullness toward the crest. Use Both to keep the current left–right difference.'))
+  if(region==='Skeleton')result.push(div('pad bal-info',message('precision.skeletonHint')))
+  if(region==='Tissue')result.push(div('pad bal-info',message('precision.tissueHint')))
   if(controls.some(c=>c.structural)){
-    result.push(section(ctx,'Structure',anatomyRows(ctx,controls.filter(c=>c.structural),shapeEdit,side),true,null,region))
+    result.push(section(ctx,'Structure',anatomyRows(ctx,controls.filter(c=>c.structural),shapeEdit,side),true,null,region,message('precision.structure')))
   }
   if(region==='Brows'){
-    result.push(section(ctx,'Brow shape and thickness',anatomyRows(ctx,controls.filter(c=>c.groom),shapeEdit,side),true))
-    result.push(div('pad',button('Color, density and softness',()=>{ctx.tabs.Hair='Brows & lashes';ctx.switchTab('Hair')},'','secondary fill')))
+    result.push(section(ctx,'Brow shape and thickness',anatomyRows(ctx,controls.filter(c=>c.groom),shapeEdit,side),true,null,'',message('precision.browShape')))
+    result.push(div('pad',messageButton('precision.browMaterial',()=>{ctx.tabs.Hair='Brows & lashes';ctx.switchTab('Hair')},'','secondary fill')))
   }
-  result.push(section(ctx,region==='Brows'?'Brow movement and support':regionLabel+' adjustments',anatomyRows(ctx,controls.filter(c=>!c.structural&&!c.groom),shapeEdit,side),true))
+  result.push(section(ctx,region==='Brows'?'Brow movement and support':regionLabel+' adjustments',
+    anatomyRows(ctx,controls.filter(c=>!c.structural&&!c.groom),shapeEdit,side),true,null,'',
+    message(region==='Brows'?'precision.browMovement':'precision.adjustments',regionValues)))
   if(region==='Eyes'){
     const pad=gazePad(()=>ctx.s.head.expression,(x,y,p)=>ctx.edit(s=>setGaze(s.head,x,y),p))
     ctx.watch(pad.refresh)
-    result.push(section(ctx,'Gaze and motion',[pad.root,ctx.eyes.control]))
+    result.push(section(ctx,'Gaze and motion',[pad.root,ctx.eyes.control],false,null,'',message('precision.gaze')))
   }
-  if(region==='Skeleton'||region.endsWith('jaw'))result.push(div('pad',button('Teeth and bite',()=>{ctx.featureTool='teeth';ctx.switchSub('Features')},'Smile','secondary fill')))
+  if(region==='Skeleton'||region.endsWith('jaw'))result.push(div('pad',messageButton('precision.teeth',()=>{ctx.featureTool='teeth';ctx.switchSub('Features')},'Smile','secondary fill')))
   return result
 }
 export function precisionPanel(ctx,balance,shapeEdit,shapeRow){
@@ -103,11 +117,18 @@ export function precisionPanel(ctx,balance,shapeEdit,shapeRow){
     ctx.panel();ctx.repaint()
   })
   const header=div('pad stack',balance.root,
-    titleRow('Precision',button('Face files',()=>ctx.faceFiles(),'FolderOpen','link')),tabs)
+    titleRow(message('facePanel.Precision'),messageButton('precision.faceFiles',()=>ctx.faceFiles(),'FolderOpen','link')),
+    localizeChoices(tabs,'precision.tools',id=>'precision.mode.'+id))
   const contents=ui.mode==='Regions'?regionPanel(ctx,ui,shapeEdit,shapeRow):
     ui.mode==='Points'?pointPanel(ctx,ui):ui.mode==='Smooth'?smoothingPanel(ctx,ui):referencePanel(ctx,ui)
   return div('param-body precision-panel',header,contents)
 }
+
+const eyePresetKeys={
+  Hooded:'eyeShape.preset.hooded','Deep set':'eyeShape.preset.deepSet','Soft lids':'eyeShape.preset.softLids',
+  'Wide awake':'eyeShape.preset.wideAwake','Relaxed lids':'eyeShape.preset.relaxedLids','Defined rim':'eyeShape.preset.definedRim'
+}
+const eyePresetTips={Both:'eyeShape.applyBoth',Left:'eyeShape.applyLeft',Right:'eyeShape.applyRight'}
 
 export function regionPresets(ctx,region,side){
   const controls=anatomy[region]
@@ -116,7 +137,12 @@ export function regionPresets(ctx,region,side){
       for(const k of paired||side==='Both'?sides:[side.toLowerCase()])setValue(s,k,id,values[id]??0)
     }
   })
-  const presets=Object.entries(regionalPresets[region]).map(([name,values])=>
-    button(name,()=>apply(values),'','chip','Replace '+region.toLowerCase()+' on '+(side==='Both'?'both sides':'the character’s '+side.toLowerCase())))
+  const presets=Object.entries(regionalPresets[region]).map(([name,values])=>{
+    const action=()=>apply(values)
+    if(region==='Eyes'&&Object.hasOwn(eyePresetKeys,name))
+      return messageButton(eyePresetKeys[name],action,'','chip',eyePresetTips[side])
+    const preset=messageButton('precision.preset.'+region+'.'+name,action,'','chip')
+    return messageAttribute(preset,'title','precision.apply'+side,()=>({region:t(regionKey(region)).toLowerCase()}))
+  })
   return {apply,presets}
 }

@@ -1,4 +1,6 @@
-import {button,pressed,span,div,clamp,attr,h} from './ui.js'
+import {message,messageAttribute,messageButton,setMessage} from '../i18n/dom.js'
+import {currentLanguage,t} from '../i18n/index.js'
+import {pressed,span,div,clamp,attr,h} from './ui.js'
 import {edgeSamples,outlineRows} from './auto-align/outline.js'
 import {fitProfile,profileControls,survey} from './auto-align/fit-profile.js'
 import {supportFeet} from './auto-align/contact.js'
@@ -24,18 +26,18 @@ function limits(detail){
 
 export function referenceOutline(ctx,pairs,inspect){
   let views,rows,edges,preview,drag,project,refs,bodyKey,skipped,first
-  const toggle=button('Outline',()=>views?clear():inspect(),'Activity','secondary small ref-auto','Measure the aligned photos without changing the body')
+  const toggle=messageButton('outline.title',()=>views?clear():inspect(),'Activity','secondary small ref-auto','outline.measure')
   const status=span('outline-message'),summary=span('outline-summary')
-  const accept=button('Apply',apply,'Check','primary small')
-  const reject=button('Discard',discard,'X','secondary small')
+  const accept=messageButton('outline.apply',apply,'Check','primary small')
+  const reject=messageButton('outline.discard',discard,'X','secondary small')
   const details=document.createElement('details')
   const title=document.createElement('summary')
-  title.textContent='Fit details'
+  setMessage(title,'outline.details')
   const info=div('outline-info')
   details.append(title,info)
   const line=div('outline-toolbar',summary,details)
-  const legend=div('outline-legend',...['Match','Outside','Inside','Uncertain'].map((name,i)=>{
-    const el=span('',name)
+  const legend=div('outline-legend',...['outline.match','outline.outside','outline.inside','outline.uncertain'].map((name,i)=>{
+    const el=span('',message(name))
     el.style.setProperty('--dot',color({gap:[0,10,-10,null][i]}))
     return el
   }))
@@ -60,31 +62,36 @@ export function referenceOutline(ctx,pairs,inspect){
     panel.hidden=false;pressed(toggle,true)
     update()
   }
+  const angle=view=>t('reference.view.'+view.angle)
   function update(){
     rows=outlineRows(ctx.body,ctx.model,views)
     edges=edgeSamples(rows)
     bodyKey=signature(ctx.s)
     const scores=views.map(v=>v.score(ctx.model))
-    const labels=views.map((v,i)=>v.angle+' '+(first?.[i]!=null?percent(first[i])+' → ':'')+percent(scores[i]))
-    summary.textContent=labels.join('  ·  ')
+    summary.replaceChildren(...views.flatMap((v,i)=>{
+      const score=(first?.[i]!=null?percent(first[i])+' → ':'')+percent(scores[i])
+      const label=message('outline.score',()=>({angle:angle(v),score}))
+      return i?['  ·  ',label]:[label]
+    }))
     const blocked=ctx.body.controls.filter(c=>pinned(ctx.s,c.id)).map(c=>c.label)
     const bounds=limits(ctx.s.detail)
     const warnings=[...skipped]
-    if(!views.some(v=>v.angle==='Side'))warnings.push('Add Side to measure depth.')
+    if(!views.some(v=>v.angle==='Side'))warnings.push(message('outline.side'))
     const rejected=views.reduce((sum,v)=>sum+v.rejected.length,0)
-    if(rejected)warnings.push('Excluded '+rejected+' arm sections that crossed other body regions.')
-    if(!ctx.s.custom)warnings.push('Enable Humanoit sculpt to adjust the body profile.')
-    if(views.length<2)warnings.push('Only one view is checked.')
+    if(rejected)warnings.push(message('outline.excluded',{count:rejected}))
+    if(!ctx.s.custom)warnings.push(message('outline.sculpt'))
+    if(views.length<2)warnings.push(message('outline.oneView'))
     const pitch=views.map(v=>v.lens?.pitch??0)
-    if(Math.max(...pitch)-Math.min(...pitch)>8)warnings.push('Camera pitch differs by over 8°. Check alignment before shaping.')
-    if(bounds.length)warnings.push('At limit · '+bounds.join(', '))
-    if(blocked.length)warnings.push('Pinned · '+blocked.join(', '))
-    title.textContent='Fit details'+(warnings.length?' ('+warnings.length+')':'')
+    if(Math.max(...pitch)-Math.min(...pitch)>8)warnings.push(message('outline.pitch'))
+    if(bounds.length)warnings.push(message('outline.limit',{names:bounds.join(', ')}))
+    if(blocked.length)warnings.push(message('outline.pinned',{names:blocked.join(', ')}))
+    setMessage(title,warnings.length?'outline.detailsCount':'outline.details',{count:warnings.length})
     info.replaceChildren(...views.map((v,i)=>{
       const sample=edges.filter(e=>e.view===v&&e.gap!=null)
-      const gap=sample.length?(sample.reduce((a,e)=>a+Math.abs(e.gap),0)/sample.length).toFixed(1)+' mm':'Unknown'
-      return div('',v.angle+' · '+gap+' mean gap · '+sample.length+' edges · '+(v.lens?.ortho===false?v.lens.focal+' mm':'Ortho')+' · pitch '+pitch[i]+'°')
-    }),...warnings.map(s=>div('',s)),div('','Hand thickness is not estimated. Check Palm thickness under Body → Sculpt → Landmark offsets.'),div('','Gaps compare silhouettes. Fabric and hidden edges can mislead the fit.'))
+      const gap=sample.length?(sample.reduce((a,e)=>a+Math.abs(e.gap),0)/sample.length).toFixed(1)+' mm':null
+      return div('',message('outline.viewDetails',()=>({angle:angle(v),gap:gap??t('outline.unknown'),
+        edges:sample.length,lens:v.lens?.ortho===false?v.lens.focal+' mm':t('reference.ortho'),pitch:pitch[i]})))
+    }),...warnings.map(s=>div('',s)),div('',message('outline.hand')),div('',message('outline.fabric')))
     discard()
   }
   function sync(enabled){
@@ -98,7 +105,7 @@ export function referenceOutline(ctx,pairs,inspect){
     tuning.replaceChildren()
     accept.hidden=reject.hidden=true
     legend.hidden=false
-    status.textContent='Drag a dot to preview a change'
+    setMessage(status,'outline.drag')
     ctx.stage.render()
   }
   function apply(){
@@ -146,12 +153,14 @@ export function referenceOutline(ctx,pairs,inspect){
       const candidate=controls.change(values.map((d,i)=>d/controls.params[i].unit))
       try{
         const m=ctx.fitIdentity(false,candidate)
-        const after=views.map(v=>v.score(m))
-        const loss=views.filter((v,i)=>after[i]!=null&&after[i]<before[i]-.002)
+        const fittedViews=views
+        const after=fittedViews.map(v=>v.score(m))
+        const loss=fittedViews.filter((v,i)=>after[i]!=null&&after[i]<before[i]-.002)
         const invalid=!support.valid(m)||loss.length>0
         preview={detail:candidate.detail,edges:edgeSamples(outlineRows(ctx.body,m,views))}
-        status.textContent=invalid?(loss.length?'Check '+loss.map(v=>v.angle).join(' and ')+' · Outline loss exceeds 0.2 points':'Check foot contact'):
-          edge.region+' · White preview · '+after.map((n,i)=>views[i].angle+' '+percent(n)).join('  ')
+        if(loss.length)setMessage(status,'outline.loss',()=>({angles:new Intl.ListFormat(currentLanguage()).format(loss.map(angle))}))
+        else if(invalid)setMessage(status,'outline.contact')
+        else setMessage(status,'outline.previewScore',()=>({region:edge.region,scores:after.map((n,i)=>angle(fittedViews[i])+' '+percent(n)).join('  ')}))
         accept.disabled=invalid||!values.some(Boolean)
       }catch(error){
         accept.disabled=true
@@ -159,7 +168,8 @@ export function referenceOutline(ctx,pairs,inspect){
       }finally{ctx.draw()}
     }
     tuning.replaceChildren(...controls.params.map((c,i)=>{
-      const input=attr(h('input'),{type:'range',min:c.min,max:c.max,step:c.step,'aria-label':c.label+' adjustment'})
+      const input=attr(h('input'),{type:'range',min:c.min,max:c.max,step:c.step})
+      messageAttribute(input,'aria-label','outline.adjustment',{label:c.label})
       const label=span('outline-delta')
       input.value=values[i]
       function read(){
@@ -172,7 +182,7 @@ export function referenceOutline(ctx,pairs,inspect){
       input.onchange=check
       return h('label','',span('',c.label),input,label)
     }))
-    status.textContent=edge.region+(fit?' · White preview · Adjust or apply':' · Adjust a slider to preview')
+    setMessage(status,fit?'outline.preview':'outline.adjust',{region:edge.region})
     accept.hidden=reject.hidden=false
     accept.disabled=!fit
     preview=fit??{detail:state.detail,edges:[]}
@@ -188,13 +198,14 @@ export function referenceOutline(ctx,pairs,inspect){
       if(!edge||e.button!==0||!e.isPrimary||ctx.pending||ctx.loading)return
       e.stopPropagation();e.preventDefault()
       if(preview)return
-      if(edge.gap==null){status.textContent='Uncertain edge · Check photo coverage and camera';return}
+      if(edge.gap==null){setMessage(status,'outline.edgeUncertain');return}
       const controls=profileControls(ctx.s,edges,edge)
       const names=controls.params.map(p=>p.label)
       legend.hidden=true
-      status.textContent=edge.region+' · '+Math.abs(edge.gap).toFixed(1)+' mm '+(edge.gap<0?'inside':'outside')+' · '+names.join(', ')
+      setMessage(status,'outline.edgeGap',()=>({region:edge.region,gap:Math.abs(edge.gap).toFixed(1),
+        side:t(edge.gap<0?'outline.inside':'outline.outside').toLowerCase(),names:names.join(', ')}))
       if(!names.length){
-        status.textContent=edge.region+(ctx.s.custom?' · No supported adjustment here. Check Side coverage and control limits.':' · Enable Body → Sculpt to adjust this region.')
+        setMessage(status,ctx.s.custom?'outline.noControl':'outline.enableSculpt',{region:edge.region})
         return
       }
       svg.setPointerCapture(e.pointerId)
@@ -213,7 +224,7 @@ export function referenceOutline(ctx,pairs,inspect){
       drag=null
       if(Math.abs(distance)<.001)return tune(edge)
       const source=views
-      const result=await ctx.task('Checking '+edge.region.toLowerCase()+' across views…',async()=>{
+      const result=await ctx.task(t('outline.checking',{region:edge.region}),async()=>{
         const state=ctx.snapshot(),support=supportFeet(ctx.body,ctx.model,source)
         const baseline=source.map(v=>v.score(ctx.model))
         try{
@@ -226,7 +237,7 @@ export function referenceOutline(ctx,pairs,inspect){
       })
       if(source!==views)return
       tune(edge,result)
-      if(!result)status.textContent='No safe change · Try a smaller adjustment'
+      if(!result)setMessage(status,'outline.noChange')
     }
   }
   for(const p of pairs)bind(p)

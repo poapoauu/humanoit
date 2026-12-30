@@ -74,8 +74,9 @@ export function markerSet(db){
       if(omit.has(id)||omit.has(String(vertex))||(symmetry&&(omit.has(mirror)||omit.has(String(opposite)))))continue
       const region=db.patches[db.strongest[vertex]].id
       const side=opposite===vertex?'':db.native[3*vertex]>0?' · L':' · R'
-      const name=features[vertex]||features[opposite]||title(region)+' '+vertex
-      out.push({id,vertex,mirror,region,label:name+side,custom:!original.has(vertex)})
+      const feature=Object.hasOwn(features,vertex)?vertex:Object.hasOwn(features,opposite)?opposite:null
+      const name=features[feature]||title(region)+' '+vertex
+      out.push({id,vertex,mirror,region,feature,side:side.slice(-1),label:name+side,custom:!original.has(vertex)})
     }
     key=next;cache=out
     return out

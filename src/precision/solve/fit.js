@@ -24,14 +24,15 @@ export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitB
   const coupled=new Set('mouthHeight mouthWidth mouthDepth upperLip lowerLip cornerLift cheekVolume noseLength noseWidth noseDepth tipAngle bridge mandibleDepth maxillaDepth midfaceLength biteDepth dentalWidth jawPitch'.split(' '))
   const params=sliders(base,split).filter(c=>include(c.key)&&(fitBite||(!coupled.has(c.key)&&
     (c.region!=='Skeleton'||['boneSpan','chinShift','boneChinHeight','boneChinDepth'].includes(c.key)))))
-  if(!params.length)throw Error('No sliders available')
+  if(!params.length)throw Object.assign(Error('No sliders available'),{messageKey:'surfaceFit.noControls'})
   const change=x=>adjusted(base,params,x)
   const start=pose(base),nearest=measureSurface(bvh)
   const samples=skinSamples(data).filter(({i,normal})=>{
     const hit=nearest(point(start,i))
     return hit.distance<13&&hit.normal.dot(normal)>.25
   })
-  if(samples.length<1200)throw Error('Insufficient matching facial surface. Check the alignment.')
+  if(samples.length<1200)throw Object.assign(Error('Insufficient matching facial surface. Check the alignment.'),
+    {messageKey:'surfaceFit.insufficientSurface'})
   const arcs=[]
   for(const chain of [[2912,2911,13051,2910,12104,2909,12207,2908,12407,2907,12409,2906],
                     [12689,2882,12687,2881,12685,2880,12177,2879,12071,2878]]){

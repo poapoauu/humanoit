@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 const names=['right','left']
 const keys=['hairStart','hairEnd','hairHead','hairDip','hairBodyY','hairPeak','hairTail','hairApex',
   'hairInnerWidth','hairMidWidth','hairOuterWidth','hairBrush','hairTuft','hairGauge','hairFan','hairSpread']
@@ -108,7 +109,7 @@ export async function searchBrows(state,sampler,target,progress){
   // probes move both sides at once then choose their best signs separately.
   // The weak bilateral prior matters most where the fringe hides samples.
   for(const [pass,size] of [48,26,13].entries()){
-    await progress('Comparing rendered brow silhouettes · '+(pass+1)+'/3')
+    await progress(t('fit.browSilhouettes',{pass:pass+1}))
     for(const key of keys){
       const center=controls(best.state),trials=[best]
       // The broad follicle field is only needed when the local widths saturate.
@@ -133,7 +134,7 @@ export async function searchBrows(state,sampler,target,progress){
         best=a===b?a:await evaluate(combine(best.state,best.state.look,sides))
       }
     }
-    await progress('Comparing rendered brow pigment and density · '+(pass+1)+'/3')
+    await progress(t('fit.browPigment',{pass:pass+1}))
     for(const key of [...(both?shared:[]),'tone','warmth']){
       const base=best.state,t=tone,a=warmth
       for(const sign of [-1,1]){

@@ -2,7 +2,11 @@ import {attr,button,div,h,icon,info,span} from '../ui.js'
 import {integrationPages} from '../api-keys.js'
 import {settingsSession} from './session.js'
 import {settingsPages} from './pages.js'
+import {web} from '../../platform/host.js'
+import {languageChanges} from '../../i18n/index.js'
 import './settings.css'
+
+import {languageControl,message,messageAttribute,messageButton,setMessage} from '../../i18n/dom.js'
 
 export function settingsDialog(ctx,start='editor'){
   const dock=ctx.inspector.selection?.undockSettings?.()
@@ -15,21 +19,28 @@ export function settingsDialog(ctx,start='editor'){
     onDismiss(){integrations.clear();session.cancel();dock?.restore()}})
   dialog.addEventListener('close',()=>pages.forEach(page=>page.dispose?.()),{once:true})
   const dismiss=dialog.querySelector('.modal-top button')
-  dialog.querySelector('h2').prepend(icon('Settings'))
-  const search=attr(h('input'),{type:'search',placeholder:'Search settings','aria-label':'Search settings',autocomplete:'off',spellcheck:false})
-  const tree=attr(h('nav','settings-tree'),{'aria-label':'Settings categories'})
-  const rail=div('settings-rail',div('search',icon('Search'),search),tree)
+  messageAttribute(dismiss,'aria-label','common.closeDialog')
+  messageAttribute(dismiss,'title','common.closeDialog')
+  dialog.querySelector('h2').replaceChildren(icon('Settings'),message('settings.title'))
+  messageAttribute(dialog,'aria-label','settings.title')
+  const search=attr(h('input'),{type:'search',autocomplete:'off',spellcheck:false})
+  messageAttribute(search,'placeholder','settings.search')
+  messageAttribute(search,'aria-label','settings.search')
+  const tree=messageAttribute(h('nav','settings-tree'),'aria-label','settings.categories')
+  const rail=div('settings-rail',div('search',icon('Search'),search),languageControl(),tree)
   const content=div('settings-content')
-  const empty=div('settings-empty',icon('Search'),h('h3','','No matching settings'),
-    button('Clear search',()=>{resetSearch();search.focus()},'','secondary'))
-  const message=attr(span('settings-message'),{role:'status'})
-  const save=button('Save',submit,'Save','primary')
-  const cancel=button('Cancel',close,'','secondary')
-  const footer=div('settings-footer',message,cancel,save)
+  const empty=div('settings-empty',icon('Search'),h('h3','',message('settings.noMatch')),
+    messageButton('common.clearSearch',()=>{resetSearch();search.focus()},'','secondary'))
+  const status=attr(span('settings-message'),{role:'status'})
+  const save=messageButton('common.save',submit,'Save','primary')
+  const cancel=messageButton('common.cancel',close,'','secondary')
+  const footer=div('settings-footer',status,cancel,save)
   let selected=pages.find(p=>p.id===start)||pages[0],busy=false
+  const groupKeys={General:'settings.general',Viewport:'editor.viewport',Export:'export.title',Integrations:'settings.integrations'}
+  const pageKeys={editor:'settings.editor',ranges:'settings.ranges',capture:'settings.capture',overlays:'settings.overlays',camera:'settings.camera',studio:'settings.studio',playback:'settings.playback',textures:'settings.textures',packages:'settings.packs',companion:'settings.companion',mcp:'mcp.title'}
   for(const group of groups){
     const list=div('settings-list')
-    const head=button(group.title,()=>{
+    const head=messageButton(groupKeys[group.title],()=>{
       group.collapsed=!list.hidden
       expand(group,!group.collapsed)
     },group.icon,'settings-group')
@@ -39,16 +50,18 @@ export function settingsDialog(ctx,start='editor'){
     tree.append(head,list)
     for(const page of group.pages){
       page.group=group
-      page.control=button(page.title,()=>show(page),'','settings-item')
+      const key=pageKeys[page.id]
+      page.control=key?messageButton(key,()=>show(page),'','settings-item'):button(page.title,()=>show(page),'','settings-item')
       list.append(page.control)
       page.index=[group.title,page.title,page.aliases,page.content.textContent,
         ...Array.from(page.content.querySelectorAll('[aria-label]'),el=>el.getAttribute('aria-label'))].join(' ').toLowerCase()
-      const scope=page.scope||(page.project?'Current project':page.account?'Local account':'This browser')
-      const note=page.project?'Save the project to keep these changes in its file.':
-        page.account?'Saved on this computer for your account. Keys stay out of project files.':null
+      const scope=page.scope||message(page.scopeKey||(page.project?'settings.project':page.account?'settings.account':'settings.browser'))
+      const note=page.project?message('settings.projectNote'):
+        page.account?message('settings.accountNote'):null
       page.panel=attr(h('section','settings-page',
-        div('settings-heading',h('h2','',page.title),span('settings-scope',icon(page.project?'Folder':page.account?'LockKeyhole':'Monitor'),scope)),
+        div('settings-heading',h('h2','',key?message(key):page.title),span('settings-scope',icon(page.project?'Folder':page.account?'LockKeyhole':'Monitor'),scope)),
         note&&info(note),page.content),{'aria-label':page.title})
+      if(key)messageAttribute(page.panel,'aria-label',key)
       content.append(page.panel)
     }
   }
@@ -75,13 +88,16 @@ export function settingsDialog(ctx,start='editor'){
   function filter(){
     const words=search.value.trim().toLowerCase().split(/\s+/)
     for(const group of groups){
-      for(const page of group.pages)page.control.hidden=!words.every(w=>page.index.includes(w))
+      for(const page of group.pages)page.control.hidden=!words.every(w=>[page.index,group.head.textContent,page.control.textContent,page.content.textContent].join(' ').toLowerCase().includes(w))
       group.head.hidden=group.pages.every(p=>p.control.hidden)
       expand(group,!group.head.hidden&&(!!search.value||!group.collapsed))
     }
     show(selected.control.hidden?pages.find(p=>!p.control.hidden):selected)
   }
   function resetSearch(){search.value='';filter()}
+  const refreshSearch=()=>{if(search.value)filter()}
+  languageChanges.addEventListener('change',refreshSearch)
+  dialog.addEventListener('close',()=>languageChanges.removeEventListener('change',refreshSearch),{once:true})
   search.oninput=filter
   search.onkeydown=e=>{
     if(e.key==='Escape'&&search.value){e.preventDefault();resetSearch()}
@@ -107,18 +123,19 @@ export function settingsDialog(ctx,start='editor'){
       dirty||=edited
     }
     save.disabled=busy||!dirty
-    message.classList.remove('error')
-    message.textContent=dirty?'Unsaved changes':''
+    status.classList.remove('error')
+    if(dirty)setMessage(status,'settings.dirty')
+    else status.textContent=''
   }
-  function error(text){
-    message.classList.add('error')
-    message.textContent=text
+  function error(key){
+    status.classList.add('error')
+    setMessage(status,key)
   }
   function saving(value){
     busy=value
     dialog.setAttribute('aria-busy',String(value))
     rail.inert=content.inert=cancel.disabled=dismiss.disabled=save.disabled=value
-    if(value)message.textContent='Saving…'
+    if(value)setMessage(status,'settings.saving')
     else changed()
   }
   async function submit(){
@@ -132,7 +149,7 @@ export function settingsDialog(ctx,start='editor'){
       resetSearch()
       show(invalid)
       invalid.input.focus()
-      return error('Check the API key for spaces or invalid characters.')
+      return error('settings.invalidKey')
     }
     saving(true)
     try{
@@ -142,7 +159,7 @@ export function settingsDialog(ctx,start='editor'){
       dialog.close()
     }catch(e){
       saving(false)
-      error(e.message.startsWith('Could not save integrations')?e.message:'Could not save settings. Check browser storage and try again.')
+      error(e.code==='integration-save'?(web?'keys.webSaveFailed':'keys.localSaveFailed'):'settings.saveFailed')
     }
   }
   dialog.addEventListener('cancel',e=>{e.preventDefault();if(!busy)close()})

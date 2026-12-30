@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 import {profileOffsets} from '../../survey/profile.js'
 import {neckSections} from '../../survey/neck.js'
 import {breastControls} from '../../epic/breasts.js'
@@ -119,7 +120,7 @@ export async function fitProfile(ctx,state,views,baseline,support,progress,drag)
       residual.push(Math.max(0,Math.abs(v)-70)*.12)
     }
     return {model:m,residual}
-  },()=>progress('Refining body contours'))
+  },()=>progress(t('fit.refineContours')))
   if(best)best.info.start=result.start
   return best
 }

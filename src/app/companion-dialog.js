@@ -1,4 +1,5 @@
-import {attr,button,div,h,icon,info,span,toggle,tool} from './ui.js'
+import {languageControl,message,messageAttribute,messageButton,messageTool,setMessage} from '../i18n/dom.js'
+import {attr,button,div,h,icon,info,span,toggle} from './ui.js'
 import {installInstructions} from '../platform/web/install-instructions.js'
 import {editorFileSize} from './editor-file-size.js'
 import {accessNotice} from './companion-access.js'
@@ -13,29 +14,28 @@ function setup(key,platform){
 }
 
 export function commandPanel(install,{onCopy,update=false}={}){
-  if(!install)return info('The installer is unavailable. Reload the editor to try again, or connect a running Companion.')
+  if(!install)return info(message('companion.unavailable'))
   const {command,terminal,size}=install
   const instructions=installInstructions(install,location.origin)
-  const ai=button('Copy AI instructions',()=>copy(true),'Copy','secondary')
-  const shell=button('Copy '+terminal+' command',()=>copy(false),'Copy','secondary')
+  const ai=messageButton('companion.copyAi',()=>copy(true),'Copy','secondary')
+  const shell=button(message('companion.copyCommand',{terminal}),()=>copy(false),'Copy','secondary')
   const guide=attr(info(''),{role:'status','aria-atomic':'true'})
-  const field=attr(h('textarea','companion-command'),{readonly:'','aria-label':'Install command',spellcheck:'false'})
+  const field=messageAttribute(attr(h('textarea','companion-command'),{readonly:'',spellcheck:'false'}),'aria-label','companion.installCommand')
   field.value=command
   field.onclick=()=>field.select()
-  const summary=h('summary','','Show command')
+  const summary=h('summary','',message('companion.showCommand'))
   const preview=h('details','companion-preview',summary,field)
   const files=Math.ceil(editorFileSize().total/1e6)
   const meta=div('companion-size',
-    span('',(size/1e6).toFixed(1)+' MB installer + up to '+files+' MB of editor files after approval'),
-    span('','Node.js and Python tools download separately if needed.'))
+    span('',message('companion.installSize',{size:(size/1e6).toFixed(1),files})),
+    span('',message('companion.downloadTools')))
   const panel=div('companion-install',div('companion-build',!update&&ai,shell),guide,
-    div('companion-details',update?span('',(size/1e6).toFixed(1)+' MB installer · keeps existing packages'):meta,preview))
+    div('companion-details',update?span('',message('companion.updateSize',{size:(size/1e6).toFixed(1)})):meta,preview))
   let attempt=0
   async function copy(forAI){
     const current=++attempt
     const value=forAI?instructions:command
-    const tip=forAI?'Paste into an AI assistant that can run commands on this computer.':
-      'Paste into '+terminal+' and press Enter. Leave the window open.'
+    const tip=message(forAI?'companion.pasteAi':'companion.pasteTerminal',{terminal})
     let copied=false
     try{
       await navigator.clipboard.writeText(value)
@@ -43,17 +43,17 @@ export function commandPanel(install,{onCopy,update=false}={}){
     }catch{} // Keep the requested text available for manual copying.
     if(current!==attempt||!panel.isConnected||panel.hidden)return
     field.value=value
-    field.setAttribute('aria-label',forAI?'AI instructions':'Install command')
-    summary.textContent=forAI?'Show AI instructions':'Show command'
+    messageAttribute(field,'aria-label',forAI?'companion.aiInstructions':'companion.installCommand')
+    setMessage(summary,forAI?'companion.showAi':'companion.showCommand')
     for(const btn of [ai,shell]){
       const selected=copied&&btn===(forAI?ai:shell)
       btn.firstElementChild.replaceWith(icon(selected?'Check':'Copy'))
       btn.classList.toggle('copied',selected)
     }
     if(copied){
-      guide.replaceChildren(h('strong','','Copied'),'. '+tip)
+      guide.replaceChildren(h('strong','',message('companion.copied')),' ',tip)
     }else{
-      guide.textContent='Clipboard blocked. Copy the selected text. '+tip
+      guide.replaceChildren(message('companion.copyBlocked'),' ',tip)
       preview.open=true
       field.focus()
       field.select()
@@ -73,14 +73,13 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
     const title='Humanoit Companion'
     const id='companion-intro-'+(++serial)
     const dialog=attr(h('dialog','window companion-window'),{'aria-label':title,'aria-describedby':id})
-    const header=div('modal-top',h('h2','',icon('Monitor'),title),!startup&&tool('X','Close dialog',cancel))
+    const header=div('modal-top',h('h2','',icon('Monitor'),title),languageControl(),!startup&&messageTool('X','common.closeDialog',cancel))
     const notice=accessNotice(access,signal)
     notice.id=id+'-access'
     const heading=h('h3',startup?'companion-required':'')
     const description=info('')
     const intro=attr(div('companion-intro',heading,description),{id})
-    const restartText=install?'Humanoit can’t reach Companion. Use either option below to start your installed copy.':
-      'Humanoit can’t reach Companion. Use the restart command from your original terminal window.'
+    const restartKey=install?'companion.restartAvailable':'companion.restartTerminal'
     const builds=commandPanel(install,{onCopy(){
       copied=true
       failure=''
@@ -90,18 +89,18 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
     const detail=info('')
     const help=info('')
     const current=attr(div('companion-status',state,detail,help),{role:'status','aria-atomic':'true'})
-    const reinstall=button('Show install options',()=>{
+    const reinstall=messageButton('companion.showOptions',()=>{
       showInstall=!showInstall
       render()
     },'','link companion-reinstall')
-    const preference=setRemember&&toggle('Remember this connection',remember,async value=>{
+    const preference=setRemember&&toggle(message('companion.remember'),remember,async value=>{
       preference.querySelector('input').checked=await setRemember(value)
       render()
     })
     const duration=info('')
     const reconnect=preference&&div('companion-reconnect',preference,duration)
-    const action=button('Connect',authorize,'Link2','primary')
-    const footer=div('modal-bottom',reconnect,!startup&&button('Cancel',cancel,'','secondary'),action)
+    const action=messageButton('companion.connect',authorize,'Link2','primary')
+    const footer=div('modal-bottom',reconnect,!startup&&messageButton('common.cancel',cancel,'','secondary'),action)
     const main=div('modal-main',notice,intro,builds,current,reinstall)
     dialog.append(header,main,footer)
 
@@ -126,19 +125,27 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
       if(running&&!status.connected)returning=false
       const recovery=returning&&!running
       const titleText=startup?
-        (recovery?'Start Companion again to open the editor.':'Companion is required to open the editor.'):
-        (recovery?'Start Companion again':feature.title||'')
-      const resume=returning==='saved'?' The editor will reconnect automatically.':' Click Connect if prompted.'
-      const introText=recovery?restartText+resume:feature.description
-      if(heading.textContent!==titleText)heading.textContent=titleText
+        (recovery?'companion.restart':'companion.required'):
+        (recovery?'companion.restartTitle':feature.title||'')
+      if(startup||recovery)setMessage(heading,titleText)
+      else if(heading.textContent!==titleText)heading.textContent=titleText
       heading.hidden=!titleText
-      if(description.textContent!==introText)description.textContent=introText
+      if(recovery){
+        if(description.dataset.restart!==restartKey||description.dataset.returning!==String(returning)){
+          description.replaceChildren(message(restartKey),' ',message(returning==='saved'?'companion.autoReconnect':'companion.connectPrompt'))
+          description.dataset.restart=restartKey
+          description.dataset.returning=String(returning)
+        }
+      }else{
+        delete description.dataset.restart
+        if(description.textContent!==feature.description)description.textContent=feature.description
+      }
       if(reconnect){
         reconnect.hidden=needsAccess||recovery
         const input=preference.querySelector('input')
         input.disabled=busy
-        const hint=!input.checked?'Only for this session.':status.supportsRemember===false?'Update to reconnect after restarts.':'Until you disconnect.'
-        if(duration.textContent!==hint)duration.textContent=hint
+        const hint=!input.checked?'companion.session':status.supportsRemember===false?'companion.upgradeRemember':'companion.untilDisconnect'
+        setMessage(duration,hint)
       }
       builds.classList.toggle('recovering',recovery)
       // Cloth setup restarts Companion. Keep the instructions visible during the restart.
@@ -149,42 +156,46 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
       builds.hidden=!!((running||needsAccess)&&!showInstall||instructions)
       reinstall.hidden=!install||!canExpand||busy||!!instructions
       reinstall.setAttribute('aria-expanded',String(showInstall))
-      const toggleLabel=showInstall?'Hide install options':'Show install options'
-      if(reinstall.lastElementChild.textContent!==toggleLabel)reinstall.lastElementChild.textContent=toggleLabel
+      const toggleLabel=showInstall?'companion.hideOptions':'companion.showOptions'
+      setMessage(reinstall.lastElementChild,toggleLabel)
       if(builds.hidden&&focusConnect)action.focus()
       action.className=running?'primary':'secondary'
       action.setAttribute('aria-disabled',String(busy))
-      const buttonText=busy?'Connecting…':missing||recovery?'Check again':'Connect'
-      if(action.lastElementChild.textContent!==buttonText)action.lastElementChild.textContent=buttonText
+      const buttonText=busy?'companion.connecting':missing||recovery?'common.check':'companion.connect'
+      setMessage(action.lastElementChild,buttonText)
       current.classList.toggle('issue',!!(failure||missing))
       current.classList.toggle('ready',!!running&&!busy)
-      let label=copied?'Waiting for connection…':''
-      let text=''
+      let label=copied?'companion.waiting':''
+      let text='',textKey
       if(running){
-        label='Companion is running'
-        text='Click Connect, check the editor address, then choose Allow connection.'
+        label='companion.running'
+        textKey='companion.allow'
       }
-      if(showInstall)text='To update, stop Companion with Ctrl+C in its terminal, then run the new command.'
+      if(showInstall)textKey='companion.updateHelp'
       if(instructions&&!running){
-        label='Reconnect after setup'
-        text='Start Companion again. Click Connect if prompted.'
+        label='companion.reconnectSetup'
+        textKey='companion.restartHelp'
       }
       if(missing){
-        label='Connected · Setup required'
-        text=status.reason||'Check the setup in Companion, then try again.'
+        label='companion.setupRequired'
+        text=status.reason
+        textKey=text?null:'companion.setupHelp'
       }
       if(failure){
-        label='Couldn’t connect'
+        label='companion.failed'
         text=failure
+        textKey=null
       }
       if(busy){
-        label='Connecting to Companion…'
-        text='Approve the connection if prompted. The first check can take up to a minute.'
+        label='companion.connectingTo'
+        textKey='companion.approve'
       }
       // Polls that repeat the same state should stay quiet for screen readers.
       current.hidden=needsAccess||!label
-      if(state.textContent!==label)state.textContent=label
-      if(detail.textContent!==text)detail.textContent=text
+      if(label)setMessage(state,label)
+      else state.textContent=''
+      if(textKey)setMessage(detail,textKey)
+      else if(detail.textContent!==text)detail.textContent=text
       const guide=busy||running&&!missing?'':instructions
       if(help.textContent!==guide)help.textContent=guide
     }

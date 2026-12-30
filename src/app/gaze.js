@@ -1,4 +1,5 @@
-import {h,div,span,attr,clamp,button} from './ui.js'
+import {h,div,span,attr,clamp} from './ui.js'
+import {message,messageAttribute,messageButton} from '../i18n/dom.js'
 import {allExpressionPresets} from '../head/catalog.js'
 import './gaze.css'
 
@@ -14,10 +15,10 @@ export function setGaze(head,x,y){
 
 export function gazePad(read,change){
   const dot=span('gaze-dot')
-  const pad=attr(div('gaze-target',dot),{tabindex:0,role:'group','aria-label':'Gaze target. Drag or use arrow keys. Home centers the gaze.'})
+  const pad=messageAttribute(attr(div('gaze-target',dot),{tabindex:0,role:'group'}),'aria-label','expression.gazeTarget')
   const label=span('gaze-value')
-  const reset=button('Center gaze',()=>apply(0,0,'commit'),'RotateCcw')
-  const root=div('gaze-control',div('gaze-caption',h('strong','','Gaze'),label,reset),pad)
+  const reset=messageButton('expression.centerGaze',()=>apply(0,0,'commit'),'RotateCcw')
+  const root=div('gaze-control',div('gaze-caption',h('strong','',message('expression.gaze')),label,reset),pad)
   let x,y
   function refresh(){
     const e=read()

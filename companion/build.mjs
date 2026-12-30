@@ -23,6 +23,7 @@ const read=async name=>readFile(await checkedSource(name),'utf8')
 // credentials, private character packs, exports and local Python environments.
 const sources=[
   'companion/main.mjs','companion/ports.mjs','companion/native.mjs','companion/server.mjs','companion/pairing.mjs',
+  'src/i18n/locales/en.js','src/i18n/locales/zh-CN.js',
   'services/companion-install.mjs','services/character-catalog.mjs','services/character-pins.json','services/character-download.mjs','services/character-install.mjs',
   'services/character-dna/handles.json','services/character-surfaces/blocks.py',
   'services/character-maps/index.mjs','services/character-maps/bake.mjs','services/character-maps/recipe.json',

@@ -14,10 +14,8 @@ const firstFit={
 }
 const firstSurface={bustLift:14,bustSpan:14,bustDepth:3,bustFill:1,bustSize:-6,
   seatLift:13,seatDepth:2,belly:-8,shoulderSlope:9,softness:79}
-export function sectionLabel(level){
-  const region=level<190?'Head':level<270?'Neck':level<340?'Shoulders':level<440?'Chest':level<520?'Waist':level<710?'Pelvis':level<900?'Thigh':level<990?'Knee':level<1200?'Calf':level<1300?'Ankle':'Foot'
-  return `${region} · y ${level+110} px`
-}
+export const sectionRegion=level=>level<190?'Head':level<270?'Neck':level<340?'Shoulders':level<440?'Chest':level<520?'Waist':level<710?'Pelvis':level<900?'Thigh':level<990?'Knee':level<1200?'Calf':level<1300?'Ankle':'Foot'
+export const sectionLabel=level=>`${sectionRegion(level)} · y ${level+110} px`
 
 export function mergeSections(defaults,saved){
   const shape=structuredClone(defaults)

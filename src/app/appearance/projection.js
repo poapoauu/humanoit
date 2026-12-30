@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 import {Vector3,WebGLRenderTarget,SRGBColorSpace} from 'three'
 import {cameraForReference} from '../reference-camera.js'
 import {createView} from '../auto-align/features.js'
@@ -7,7 +8,7 @@ const size=640
 export function projection(ctx,pair,data,model=ctx.model){
   const item=pair.item(),{width,height,ratio,reverse}=data.photo
   const view=createView(ctx,pair,data,true,'face')
-  if(!view)throw Error('Use a clear, centered front reference.')
+  if(!view)throw Error(t('appearance.centeredPhoto'))
   const {rows,point}=view.landmarks(model)
   const ang=(item.rotation||0)*Math.PI/180,c=Math.cos(ang),s=Math.sin(ang)
   const source=({x,y})=>{
@@ -20,7 +21,7 @@ export function projection(ctx,pair,data,model=ctx.model){
   })
   const errors=marks.map(m=>Math.hypot(m.dx,m.dy)*item.height)
   if(median(errors)>.009||Math.max(...errors)>.024||Math.abs(item.camera?.yaw||0)>28)
-    throw Error('Align the front face with Auto Align before solving appearance.')
+    throw Error(t('appearance.alignFront'))
   const toPixel=({x,y})=>[(.5+(reverse?-1:1)*x/ratio)*width-.5,(.5-y)*height-.5]
   // Smooth local reprojection corrects small landmark residuals without
   // moving a single vertex or modifying the saved camera.
@@ -36,7 +37,7 @@ export function projection(ctx,pair,data,model=ctx.model){
   }
   const eyes=[toPixel(data.points[33]),toPixel(data.points[263])]
   if(Math.hypot(eyes[0][0]-eyes[1][0],eyes[0][1]-eyes[1][1])<65)
-    throw Error('Use a larger face crop for skin detail.')
+    throw Error(t('appearance.largerCrop'))
   return {uv:unwrap(ctx.body,project),toPixel}
 }
 // Use a temporary sRGB target, independent of the visible pane size and zoom.

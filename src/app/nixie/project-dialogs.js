@@ -5,6 +5,8 @@ import {h,span,div,icon,tool,button,attr,readFile} from '../ui.js'
 import {showAbout} from '../about.js'
 import './projects.css'
 
+import {languageControl,message,messageAttribute,messageButton,messageTool,setMessage} from '../../i18n/dom.js'
+
 const colors=['#cc785c','#d8965a','#bf6a4a','#c9a263','#a8794e','#8aa86b','#d2855f','#b5654a']
 function projectIcon({name,thumb}){
   const words=name.trim().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
@@ -20,11 +22,12 @@ function projectIcon({name,thumb}){
   }
   return face
 }
-export function projectModal(name,ic){
+export function projectModal(name,ic,key){
   const dialog=attr(h('dialog','pg-project-modal'),{'aria-label':name})
+  if(key)messageAttribute(dialog,'aria-label',key)
   const close=()=>dialog.close()
-  dialog.append(div('pg-modal-head',span('pg-modal-title',span('pg-modal-title-icon',icon(ic)),name),
-    tool('X','Close dialog',close,'pg-modal-close')))
+  dialog.append(div('pg-modal-head',span('pg-modal-title',span('pg-modal-title-icon',icon(ic)),key?message(key):name),
+    messageTool('X','common.closeDialog',close,'pg-modal-close')))
   document.body.append(dialog)
   dialog.onclose=()=>dialog.remove()
   return dialog
@@ -36,7 +39,7 @@ function folderControls(dialog,error,onChange){
   if(!projectStore.choose)return null
   const panel=div('pg-project-folder')
   const location=span('pg-project-location')
-  const allow=button('Allow access',()=>run(projectStore.authorize),'','pg-btn')
+  const allow=messageButton('project.allowAccess',()=>run(projectStore.authorize),'','pg-btn')
   const choose=button('',()=>run(projectStore.choose),'FolderOpen','pg-btn')
   const label=span('')
   choose.append(label)
@@ -50,12 +53,12 @@ function folderControls(dialog,error,onChange){
   }
   function update(){
     const {projectsName:name,connected,sessionOnly}=projectStore
-    location.textContent=name||'No Projects folder selected'
-    location.title=location.textContent
-    if(sessionOnly)location.append(h('small','','Folder access lasts for this tab only.'))
-    else if(name&&!connected)location.append(h('small','','Access required'))
+    if(name){location.textContent=name;location.title=name}
+    else{setMessage(location,'project.noFolderSelected');location.removeAttribute('title')}
+    if(sessionOnly)location.append(h('small','',message('project.sessionFolder')))
+    else if(name&&!connected)location.append(h('small','',message('project.accessRequired')))
     allow.hidden=!name||connected
-    label.textContent=name?'Change Projects folder':'Choose Projects folder'
+    setMessage(label,name?'project.changeFolder':'project.chooseFolder')
   }
   const sync=()=>{update();onChange()}
   window.addEventListener('humanoit-projects-changed',sync)
@@ -65,36 +68,38 @@ function folderControls(dialog,error,onChange){
 }
 
 export function unsavedChanges(name){
-  const dialog=projectModal('Unsaved changes','TriangleAlert')
-  const action=(label,value,cls='')=>button(label,()=>dialog.close(value),'','pg-btn '+cls)
-  dialog.append(div('pg-project-form',h('p','pg-project-hint','Save changes to “'+name+'” before continuing?'),
-    div('pg-project-form-actions',action('Cancel',''),action('Discard','discard'),action('Save','save','primary'))))
+  const dialog=projectModal('Unsaved changes','TriangleAlert','project.unsaved')
+  const action=(key,value,cls='')=>messageButton(key,()=>dialog.close(value),'','pg-btn '+cls)
+  dialog.append(div('pg-project-form',h('p','pg-project-hint',message('project.savePrompt',{name})),
+    div('pg-project-form-actions',action('common.cancel',''),action('project.discard','discard'),action('common.save','save','primary'))))
   return new Promise(resolve=>{
     dialog.addEventListener('close',()=>resolve(dialog.returnValue))
     dialog.showModal()
   })
 }
 
-export function saveAs(name,submit,message=''){
-  const dialog=projectModal('Save project as','Save')
+export function saveAs(name,submit,errorMessage=''){
+  const dialog=projectModal('Save project as','Save','project.saveAs')
   const form=attr(h('form','pg-project-form'),{autocomplete:'off'})
-  const field=attr(h('input','pg-field-input'),{type:'text','aria-label':'File name',maxlength:80,required:true,spellcheck:false})
-  const error=attr(div('pg-project-error',message),{role:'alert'})
+  const field=attr(h('input','pg-field-input'),{type:'text',maxlength:80,required:true,spellcheck:false})
+  messageAttribute(field,'aria-label','project.fileName')
+  const error=attr(div('pg-project-error',errorMessage),{role:'alert'})
   const path=h('p','pg-project-hint')
-  const save=button('Save',null,'Save','pg-btn primary')
-  const cancel=button('Cancel',()=>dialog.close(),'','pg-btn')
+  const save=messageButton('common.save',null,'Save','pg-btn primary')
+  const cancel=messageButton('common.cancel',()=>dialog.close(),'','pg-btn')
   save.type='submit'
   field.value=name
   const basename=()=>field.value.trim().replace(/\.humanoit$/i,'').trim()
   field.oninput=()=>{
     const filename=basename()
-    path.textContent=projectStore.folder?projectStore.folder+(filename||'Untitled')+'.humanoit':'Choose where to save this project.'
+    if(projectStore.folder)path.textContent=projectStore.folder+(filename||'Untitled')+'.humanoit'
+    else setMessage(path,'project.saveDestination')
     save.disabled=!filename||projectStore.connected===false
   }
   field.oninput()
   const folder=folderControls(dialog,error,field.oninput)
   if(folder)form.append(folder)
-  form.append(h('label','pg-project-field',span('','File name'),field),path,error,div('pg-project-form-actions',cancel,save))
+  form.append(h('label','pg-project-field',span('',message('project.fileName')),field),path,error,div('pg-project-form-actions',cancel,save))
   dialog.append(form)
   form.onsubmit=async event=>{
     event.preventDefault()
@@ -126,59 +131,63 @@ export function launcher({closed=false,open}){
     const external=await readFile('.humanoit,.ultrahuman,.forma,.zip,.json')
     return external&&open({external})
   }
-  const dialog=attr(h('dialog','pg-project-launcher'),{'aria-label':'Project launcher'})
+  const dialog=messageAttribute(h('dialog','pg-project-launcher'),'aria-label','project.launcher')
   const title=span('pg-welcome-main-title')
   const body=div('pg-welcome-main-body')
   const input=attr(h('input'),{type:'text',autocomplete:'off',placeholder:'Search projects…','aria-label':'Search projects'})
-  const clear=tool('X','Clear search',()=>{input.value='';render();input.focus()},'pg-welcome-clear')
+  messageAttribute(input,'placeholder','project.searchPlaceholder')
+  messageAttribute(input,'aria-label','project.search')
+  const clear=messageTool('X','common.clearSearch',()=>{input.value='';render();input.focus()},'pg-welcome-clear')
   const search=h('label','pg-welcome-search',icon('Search'),input,clear)
   let source='recent',projects=[],request=0
   const error=attr(div('pg-project-error'),{role:'alert'})
-  const status=span('','Local workspace')
+  const status=span('',message('project.local'))
   const panel=div('pg-welcome-panel')
   const close=()=>{if(!closed&&!panel.inert)dialog.close()}
   async function run(action){
     if(panel.inert)return
     panel.inert=true
     error.textContent=''
-    const previous=status.textContent
-    status.textContent='Opening…'
+    const previous=source==='folder'?'project.externalCopies':'project.local'
+    setMessage(status,'project.opening')
     try{
       if(await action())dialog.close()
     }catch(e){error.textContent=e.message}
     finally{
-      status.textContent=previous
+      setMessage(status,previous)
       panel.inert=false
     }
   }
   function start(label,description,ic,action,accent=false){
     const arrow=icon('ChevronRight')
     arrow.classList.add('pg-welcome-start-chevron')
-    const el=attr(h('button','pg-welcome-start-btn',span('pg-welcome-start-icon'+(accent?' accent':''),icon(ic)),
-      span('pg-welcome-start-copy',span('pg-welcome-start-title',label),span('pg-welcome-start-desc',description)),arrow),{'aria-label':label})
+    const el=h('button','pg-welcome-start-btn',span('pg-welcome-start-icon'+(accent?' accent':''),icon(ic)),
+      span('pg-welcome-start-copy',span('pg-welcome-start-title',message(label)),span('pg-welcome-start-desc',message(description))),arrow)
+    messageAttribute(el,'aria-label',label)
     el.onclick=action
     return el
   }
-  const importLabel=projectStore.choose?'Import folder':'Open Folder'
+  const importLabel=projectStore.choose?'project.importFolder':'project.openFolder'
   const views={
-    recent:['Recent Projects','Clock'],
-    templates:['Explore Templates','Image'],
-    browser:['Browser saves','Library'],
+    recent:['project.recent','Clock'],
+    templates:['project.templates','Image'],
+    browser:['project.browser','Library'],
     folder:[importLabel,'FolderOpen']
   }
-  const recent=start('Recent Projects','Local files and browser saves','Clock',()=>refresh('recent'))
-  const templates=start('Explore Templates','Start from a character template','Image',()=>refresh('templates'))
-  const directory=start(importLabel,'Open copies from another folder','FolderOpen',()=>refresh('folder'))
-  const library=button('Browser saves',()=>refresh('browser'),'Library','link')
+  const recent=start('project.recent','project.recentDescription','Clock',()=>refresh('recent'))
+  const templates=start('project.templates','project.templatesDescription','Image',()=>refresh('templates'))
+  const directory=start(importLabel,'project.folderDescription','FolderOpen',()=>refresh('folder'))
+  const library=messageButton('project.browser',()=>refresh('browser'),'Library','link')
   const actions={recent,templates,browser:library,folder:directory}
   const aside=h('aside','pg-welcome-aside',
     div('pg-welcome-brand',attr(h('img'),{src:'./humanoit.png',alt:'',width:44,height:44}),
-      span('pg-welcome-brand-text',span('pg-welcome-brand-name','Humanoit'),span('pg-welcome-brand-sub','Character editor'))),
-    button('About Humanoit',showAbout,'Info','link about-link'),
-    div('pg-welcome-start',span('pg-welcome-section-label','Start'),
-      start('New Project','Start with a fresh character','FilePlus2',()=>run(create),true),
+      span('pg-welcome-brand-text',span('pg-welcome-brand-name','Humanoit'),span('pg-welcome-brand-sub',message('editor.character')))),
+    messageButton('editor.about',showAbout,'Info','link about-link'),
+    div('pg-welcome-start',span('pg-welcome-section-label',message('project.start')),
+      start('project.new','project.newDescription','FilePlus2',()=>run(create),true),
       directory,templates,recent),
-    div('pg-welcome-more',button('Import file',()=>run(importFile),'FileUp','link'),library),
+    languageControl(),
+    div('pg-welcome-more',messageButton('project.import',()=>run(importFile),'FileUp','link'),library),
     div('pg-welcome-foot',span('pg-welcome-foot-dot'),status))
   const folder=folderControls(dialog,error,()=>{
     // A folder change invalidates every displayed file before the next
@@ -188,7 +197,7 @@ export function launcher({closed=false,open}){
     refresh('recent')
   })
   panel.append(aside,div('pg-welcome-main',div('pg-welcome-main-head',title,search,
-    tool('RefreshCw','Refresh projects',()=>refresh(source)),!closed&&tool('X','Close dialog',close)),folder,error,body))
+    messageTool('RefreshCw','project.refresh',()=>refresh(source)),!closed&&messageTool('X','common.closeDialog',close)),folder,error,body))
   dialog.append(panel)
   document.body.append(dialog)
   dialog.oncancel=e=>{if(closed||panel.inert)e.preventDefault()}
@@ -205,7 +214,7 @@ export function launcher({closed=false,open}){
       const time=row.updated&&new Date(row.updated).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
       const entry=attr(h('button','pg-welcome-project-row',projectIcon(row),
         span('pg-welcome-project-copy',span('pg-welcome-project-name',row.name),span('pg-welcome-project-path',path)),
-        span('pg-welcome-project-open','Open',icon('ChevronRight'))),{title:time?path+' · '+time:path})
+        span('pg-welcome-project-open',message('common.open'),icon('ChevronRight'))),{title:time?path+' · '+time:path})
       entry.onclick=()=>run(()=>open(row))
       const select=()=>{selected?.classList.remove('selected');selected=entry;entry.classList.add('selected')}
       entry.onmouseenter=entry.onfocus=select
@@ -213,10 +222,10 @@ export function launcher({closed=false,open}){
       list.append(h('li','',entry))
     }
     if(!projects.length)body.replaceChildren(div('pg-welcome-empty',span('pg-welcome-empty-icon',icon('FolderOpen')),
-      span('pg-welcome-empty-title',source==='browser'?'No browser saves':source==='folder'?'No projects in this folder':'No projects yet'),
-      span('pg-welcome-empty-desc',source==='folder'?'Choose a folder containing .humanoit, .ultrahuman or .forma files.':source==='browser'?'Save a preset in the editor to keep a copy here.':'Create a project or import a file, then save it to your workspace.')))
-    else if(!selected)body.replaceChildren(div('pg-welcome-nomatch',icon('Search'),'No matching projects',
-      button('Clear search',()=>clear.click(),'','pg-btn')))
+      span('pg-welcome-empty-title',message(source==='browser'?'project.noBrowser':source==='folder'?'project.noFolder':'project.empty')),
+      span('pg-welcome-empty-desc',message(source==='folder'?'project.folderHint':source==='browser'?'project.browserHint':'project.emptyHint'))))
+    else if(!selected)body.replaceChildren(div('pg-welcome-nomatch',icon('Search'),message('project.noMatch'),
+      messageButton('common.clearSearch',()=>clear.click(),'','pg-btn')))
     else body.replaceChildren(list)
   }
   input.oninput=render
@@ -244,8 +253,8 @@ export function launcher({closed=false,open}){
       for(const [key,action] of Object.entries(actions))action.setAttribute('aria-pressed',String(source===key))
       input.value='';input.disabled=!projects.length
       const [label,ic]=views[source]
-      title.replaceChildren(icon(ic),label,span('pg-welcome-count',projects.length))
-      status.textContent=source==='folder'?'External projects open as copies':'Local workspace'
+      title.replaceChildren(icon(ic),message(label),span('pg-welcome-count',projects.length))
+      setMessage(status,source==='folder'?'project.externalCopies':'project.local')
       body.scrollTop=0
       render()
       if(!input.disabled&&!matchMedia('(pointer: coarse)').matches)input.focus()

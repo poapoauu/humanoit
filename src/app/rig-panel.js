@@ -1,3 +1,4 @@
+import {message,messageButton} from '../i18n/dom.js'
 import {rigTypes,isRigged,rigSlots} from '../rig/schema.js'
 import {poses} from '../rig/morphs.js'
 import {clips,labelOfClip} from '../motion/clip.js'
@@ -13,10 +14,10 @@ const size=n=>(n/1048576).toFixed(1)+' MB'
 const friendly=id=>id[0].toUpperCase()+id.slice(1).replace(/([A-Z])/g,' $1').toLowerCase()
 const strip=(a,b,c)=>div('rig-counts',...[[a,'Body'],[b,'Face'],[c,'Shared']].map(([value,name])=>div('',h('strong','',value),span('',name))))
 export function lockedPanel(ctx){
-  return div('rig-panel pad stack',status('Neutral shape locked',true),
+  return div('rig-panel pad stack',status(message('rig.locked'),true),
     info('The fitted rig uses this exact shape. Remove it to change proportions or apply a different preset. You can undo removal.'),
-    button('Manage rig',()=>ctx.switchTab('Pose',true,'Rigging'),'Bone','primary fill'),
-    button('Remove rig',()=>remove(ctx),'LockKeyholeOpen','secondary fill'))
+    messageButton('rig.manage',()=>ctx.switchTab('Pose',true,'Rigging'),'Bone','primary fill'),
+    messageButton('rig.remove',()=>remove(ctx),'LockKeyholeOpen','secondary fill'))
 }
 function preview(ctx){
   const entry=()=>poses.find(p=>p.name===ctx.rigExpression)||poses.find(p=>p.name==='jawOpen')
@@ -61,7 +62,7 @@ function animationOptions(ctx,shapes){
       download(source,'influences.js','text/javascript')
     }),'FileDown','secondary fill'))
   else content.append(info('Four weights work with standard Three.js. Choose All weights for the closest match at the neck, shoulders and other moving joints.'))
-  content.append(titleRow('GLB motion'),list)
+  content.append(titleRow(message('rig.motion')),list)
   if(clip?.id){
     const {fps,length}=clips[clip.id]
     if(length>1/fps){
@@ -77,11 +78,11 @@ function animationOptions(ctx,shapes){
         return h('label','rig-time',span('',label),field)
       }
       content.append(div('rig-actions',input('start','Start (s)'),input('end','End (s)')),
-        div('rig-duration',span('',length.toFixed(2)+' s · '+fps+' fps'),button('Use full clip',()=>assign({clip:{id:clip.id,start:0,end:length}}),'','link')))
+        div('rig-duration',span('',length.toFixed(2)+' s · '+fps+' fps'),messageButton('rig.fullClip',()=>assign({clip:{id:clip.id,start:0,end:length}}),'','link')))
     }
   }
   if(shapes)content.append(toggle('Include expression review clip',!!settings.reel,v=>assign({reel:v},false)))
-  content.append(button('Export animation rig',()=>ctx.task('Preparing animation rig…',async()=>{
+  content.append(messageButton('rig.export',()=>ctx.task('Preparing animation rig…',async()=>{
     const {exportAsset}=await import('./export.js')
     await exportAsset(ctx,'animation')
   }),'Download','primary fill'))
@@ -103,10 +104,10 @@ export function rigPanel(ctx){
       const {buildRig}=await import('../rig/local.js')
       return ctx.eyes.still(()=>buildRig(ctx,ctx.rigType||'shapes'))
     })
-    panel.append(div('pad stack',status('Editable shape',false),titleRow('Build a local rig'),
+    panel.append(div('pad stack',status(message('rig.editable'),false),titleRow(message('rig.local')),
       info('Join the body and face in a neutral A-pose. The original pose and camera stay in the editor.'),
       strip('342','870','27'),group,
-      button('Build rig',create,'Bone','primary fill'),
+      messageButton('rig.build',create,'Bone','primary fill'),
       info('Building locks shape edits. Pose, expression, materials, hair and clothing stay editable. Remove the rig at any time.')))
   }else{
     const shapes=s.rig.mode==='shapes'
@@ -114,7 +115,7 @@ export function rigPanel(ctx){
     panel.append(div('pad stack',status('Rigged · 1,185 joints',true),
       div('rig-duration',span('',shapes?'51 shapes':'Joints only'),span('',size(bytes))),
       animationOptions(ctx,shapes),
-      button('Remove rig',()=>remove(ctx),'LockKeyholeOpen','secondary fill')))
+      messageButton('rig.remove',()=>remove(ctx),'LockKeyholeOpen','secondary fill')))
     panel.append(section(ctx,'Test expressions',preview(ctx),true))
   }
   panel.append(section(ctx,'About this rig',div('stack',

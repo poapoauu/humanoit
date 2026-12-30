@@ -1,16 +1,17 @@
 import {web} from '../../platform/host.js'
 import {currentCompanion,ensureCompanion} from '../../platform/companion.js'
-import {attr,button,div,h,info,span,toggle} from '../ui.js'
+import {message,messageAttribute,messageButton,setMessage} from '../../i18n/dom.js'
+import {t} from '../../i18n/index.js'
+import {attr,div,h,info,span,toggle} from '../ui.js'
 
 export function mcpPage(session){
   const status=attr(span('mcp-status'),{role:'status'})
   const connection=h('h3')
   const guidance=info('')
-  const message=attr(info(''),{'aria-live':'polite'})
-  const permission=toggle('Allow editor control',session.control,allowed=>{
+  const notice=attr(info(''),{'aria-live':'polite'})
+  const permission=toggle(message('mcp.allowControl'),session.control,allowed=>{
     if(!session.enabled)return
-    const who=session.paired?'the connected assistant':'the assistant that pairs with this code'
-    if(allowed&&!window.confirm('Allow '+who+' to open panels and change hair and garment colors in this project?')){
+    if(allowed&&!window.confirm(t(session.paired?'mcp.confirmPaired':'mcp.confirmPending'))){
       control.checked=false
       return
     }
@@ -18,72 +19,69 @@ export function mcpPage(session){
   })
   const control=permission.querySelector('input')
   const lifetime=new AbortController()
-  const action=button('Enable MCP',async()=>{
+  const action=messageButton('mcp.enable',async()=>{
     if(session.enabled)return session.disable()
     if(!web)return session.enable(control.checked)
     const {signal}=lifetime
     action.disabled=control.disabled=true
-    status.textContent='Checking Companion…'
+    setMessage(status,'mcp.checking')
     try{
       const ready=await ensureCompanion('mcp',{signal})
       if(signal.aborted)return
       const launcher=currentCompanion().services.mcp
       if(!ready||!launcher?.available){
-        status.textContent=launcher?.reason||'MCP is off. Connect Companion and try again.'
+        if(launcher?.reason)status.textContent=launcher.reason
+        else setMessage(status,'mcp.offline')
         return
       }
       session.enable(control.checked,launcher)
     }catch{
-      status.textContent='Could not reach Companion. Check that it is running and try again.'
+      setMessage(status,'mcp.unreachable')
     }finally{
       action.disabled=control.disabled=false
     }
   },'Link2','secondary')
-  const copy=button('Copy instructions',async()=>{
+  const copy=messageButton('mcp.copy',async()=>{
     const line=session.pairingLine()
     if(!line)return
     try{
       await navigator.clipboard.writeText(line)
-      message.textContent='Copied. Paste into your trusted local assistant.'
+      setMessage(notice,'mcp.copied')
     }catch{
       manual.value=line
       manual.hidden=false
       manual.select()
-      message.textContent='Copy the selected line and paste it into your local assistant.'
+      setMessage(notice,'mcp.copyManual')
     }
   },'Copy','primary')
-  const manual=attr(h('textarea'),{readonly:true,'aria-label':'One-time pairing instructions'})
-  const retry=info('Start pairing with the copied instructions and allow local network access in your browser. Check that the assistant is using the port shown above.')
-  const pair=div('mcp-pair',h('h3','','Pair your assistant'),
-    info('Paste the instructions into an MCP client on this computer. The one-time code expires in five minutes. Only share it with a trusted assistant.'),
-    copy,manual,message,retry)
+  const manual=messageAttribute(attr(h('textarea'),{readonly:true}),'aria-label','mcp.oneTime')
+  const retry=info(message('mcp.retry'))
+  const pair=div('mcp-pair',h('h3','',message('mcp.pair')),
+    info(message('mcp.pairHelp')),
+    copy,manual,notice,retry)
   const content=div('mcp-page',
     div('setting-row',div('',connection,status),action),
     div('setting-check',permission,guidance),
     pair,
-    info((web?'Companion includes the server and guide. The instructions include the local installation path.':
-      'Requires a local Humanoit checkout with Node.js and dependencies installed.')+
-      ' The bridge has no tools for files, keys, saving or export.'),
-    info('MCP changes take effect without Save. Switching projects or reloading disconnects the assistant.'))
+    info(message(web?'mcp.webHelp':'mcp.localHelp')),
+    info(message('mcp.immediate')))
   function refresh(){
-    connection.textContent='Local connection'+(session.enabled?' · Port '+session.port:'')
-    status.textContent=session.status
+    setMessage(connection,session.enabled?'mcp.port':'mcp.connection',{port:session.port})
+    if(session.statusKey)setMessage(status,session.statusKey)
+    else status.textContent=session.status
     control.checked=session.control
-    guidance.textContent=session.paired?
-      (session.control?'Uncheck to return to inspect only.':'Check to allow panel changes and color edits.')+
-      ' The editor reports busy while Settings is open. Close Settings before requesting edits.':
-      'Allow the assistant to open panels and make undoable changes to hair and garment colors. You can change access while connected.'
-    action.lastElementChild.textContent=session.enabled?'Disable MCP':'Enable MCP'
+    setMessage(guidance,session.paired?(session.control?'mcp.inspectHelp':'mcp.controlHelp'):'mcp.permissionHelp')
+    setMessage(action.lastElementChild,session.enabled?'mcp.disable':'mcp.enable')
     pair.hidden=!session.enabled||session.paired
     retry.hidden=!session.retrying
     if(pair.hidden){
       manual.hidden=true
-      manual.value=message.textContent=''
+      manual.value=notice.textContent=''
     }
   }
   refresh()
   session.changes.addEventListener('change',refresh)
-  return {id:'mcp',title:'AI assistant (MCP)',scope:'This session',fields:[],content,
+  return {id:'mcp',title:'AI assistant (MCP)',scopeKey:'mcp.scope',fields:[],content,
     aliases:'llm agent automation bridge model context protocol',
     dispose:()=>{lifetime.abort();session.changes.removeEventListener('change',refresh)}}
 }

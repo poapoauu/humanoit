@@ -1,14 +1,15 @@
-import {attr,div,h,icon,info,tool} from './ui.js'
+import {message,messageAttribute,messageTool} from '../i18n/dom.js'
+import {attr,div,h,icon,info} from './ui.js'
 
 // A selectable object supplies {key, title, icon, render(watch)}. Bindings
 // live for this selection, independently of the tool panel's ctx.watch list.
 // Optional valid() invalidates deleted objects. release() clears scene selection.
 export function propertyInspector(){
   let ctx
-  const clear=tool('X','Clear selection',()=>select(null))
-  const header=div('rail-title pg-panel-chrome',h('h2','',icon('SlidersHorizontal'),'Properties'),clear)
+  const clear=messageTool('X','inspector.clear',()=>select(null))
+  const header=div('rail-title pg-panel-chrome',h('h2','',icon('SlidersHorizontal'),message('inspector.title')),clear)
   const content=div('property-content')
-  const root=attr(h('aside','inspector pg-particle-panel',header,content),{'aria-label':'Properties'})
+  const root=messageAttribute(h('aside','inspector pg-particle-panel',header,content),'aria-label','inspector.title')
   let selection=null,bindings=[]
   function watch(fn){bindings.push(fn);fn()}
   function refresh(){
@@ -19,7 +20,7 @@ export function propertyInspector(){
     bindings=[]
     clear.hidden=!selection
     if(!selection){
-      content.replaceChildren(div('empty',icon('MousePointer2'),info('No selection')))
+      content.replaceChildren(div('empty',icon('MousePointer2'),info(message('inspector.empty'))))
       return
     }
     const {title,icon:ico}=selection

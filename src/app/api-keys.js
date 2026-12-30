@@ -1,6 +1,7 @@
 import {web} from '../platform/host.js'
 import {companionEnabled,ensureCompanion,localFetch} from '../platform/companion.js'
-import {attr,button,div,h,info,span,toggle} from './ui.js'
+import {message,messageAttribute,messageButton,setMessage} from '../i18n/dom.js'
+import {attr,div,h,info,span,toggle} from './ui.js'
 
 async function request(changes){
   const response=await localFetch('keys','/api/humanoit/keys',{
@@ -22,36 +23,39 @@ export function integrationPages(changed){
   const lifetime=new AbortController()
   function provider(id,title,keyName,options,help){
     const input=attr(h('input'),{type:'password',id:'humanoit-'+id,autocomplete:'off',spellcheck:false,maxlength:1024})
-    const label=attr(h('label','',keyName+' API key'),{for:input.id})
+    const label=attr(h('label','',message('keys.label',{provider:keyName})),{for:input.id})
     const status=span('key-status')
-    const message=attr(info(''),{role:'status'})
-    const retry=button('Try again',()=>load(true),web?'Link2':'RefreshCw','secondary')
+    const notice=attr(info(''),{role:'status'})
+    const retry=messageButton('common.retry',()=>load(true),web?'Link2':'RefreshCw','secondary')
     let remove=false
-    const removeButton=button('Remove',()=>{remove=!remove;update();changed()},'','link')
-    const enabled=toggle('Enable '+title,true,()=>{update();changed()},'provider-switch')
+    const removeButton=messageButton('keys.remove',()=>{remove=!remove;update();changed()},'','link')
+    const enabled=toggle(message('keys.enable',{provider:title}),true,()=>{update();changed()},'provider-switch')
     const flags={[id+'Enabled']:enabled.querySelector('input')}
     const permissions=options.map(([key,name,description])=>{
-      const control=toggle(name,true,changed)
+      const control=toggle(message(name),true,changed)
       flags[key]=control.querySelector('input')
-      return div('setting-check',control,info(description))
+      return div('setting-check',control,info(message(description)))
     })
-    const content=div('settings-keys',div('provider-state',enabled,info(help)),
+    const content=div('settings-keys',div('provider-state',enabled,info(message(help))),
       div('key-field',div('split',label,status),div('split',input,removeButton)),
-      div('provider-permissions',permissions),message,retry)
+      div('provider-permissions',permissions),notice,retry)
     input.oninput=()=>{update();changed()}
     function update(){
       const active=flags[id+'Enabled'].checked
       for(const [key,box] of Object.entries(flags))box.disabled=!saved||(!active&&key!==id+'Enabled')
       input.disabled=!saved||remove
       removeButton.hidden=!saved?.[id]
-      removeButton.textContent=remove?'Undo':'Remove'
-      status.textContent=remove?'Remove on save':input.value.trim()?'Update on save':saved?.[id]?'Saved':saved?'Not set':''
-      input.placeholder=saved?.[id]?'Paste to replace':'Paste API key'
+      setMessage(removeButton.lastElementChild,remove?'keys.undo':'keys.remove')
+      const key=remove?'keys.removeOnSave':input.value.trim()?'keys.updateOnSave':saved?.[id]?'keys.saved':saved?'keys.unset':null
+      if(key)setMessage(status,key)
+      else status.textContent=''
+      messageAttribute(input,'placeholder',saved?.[id]?'keys.replace':'keys.paste')
     }
-    function show(text,canRetry=false){
-      message.textContent=text
+    function show(key,canRetry=false){
+      if(key)setMessage(notice,key)
+      else notice.textContent=''
       retry.hidden=!canRetry
-      retry.lastElementChild.textContent=companionEnabled('keys')?'Try again':companionEnabled('connection')?'Load settings':'Connect companion'
+      setMessage(retry.lastElementChild,companionEnabled('keys')?'common.retry':companionEnabled('connection')?'keys.load':'keys.connect')
       if(saved)for(const [key,box] of Object.entries(flags))box.checked=saved[key]!==false
       update()
     }
@@ -70,13 +74,13 @@ export function integrationPages(changed){
   }
   const pages=[
     provider('gemini','Nano Banana','Gemini',[
-      ['geminiHair','Hair designs','Generate hairstyle concepts and additional views in Hair Studio.'],
-      ['geminiLips','Lip textures','Generate a height map from a lip texture.']
-    ],'Use Gemini for image generation. Turning this off also disables Vertex AI requests.'),
+      ['geminiHair','keys.hair','keys.hairHelp'],
+      ['geminiLips','keys.lips','keys.lipsHelp']
+    ],'keys.geminiHelp'),
     provider('tripo','Tripo','Tripo',[
-      ['tripoSingle','Single-image jobs','Build a 3D hairstyle from one approved image.'],
-      ['tripoMulti','Multi-view jobs','Build a 3D hairstyle from a front view and additional angles.']
-    ],'Turning this off pauses job checks. Jobs already submitted may still finish and incur charges.')
+      ['tripoSingle','keys.single','keys.singleHelp'],
+      ['tripoMulti','keys.multi','keys.multiHelp']
+    ],'keys.tripoHelp')
   ]
   // Search can select an integration page. Only the connect button may
   // open a pairing dialog, and no request timeout runs during installation.
@@ -84,19 +88,19 @@ export function integrationPages(changed){
     if(saved||loading)return
     const show=(...args)=>pages.forEach(p=>p.show(...args))
     if(!web&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
-      show('Open the local Humanoit editor to manage integrations.')
+      show('keys.localOnly')
       return
     }
     loading=true
     try{
       if(!companionEnabled('keys')&&(!interactive||!await ensureCompanion('keys',{signal:lifetime.signal}))){
-        show(companionEnabled('connection')?'Load API key settings from Humanoit Companion.':'Connect Humanoit Companion to manage API keys on this computer.',true)
+        show(companionEnabled('connection')?'keys.loadFromCompanion':'keys.connectToManage',true)
         return
       }
-      show('Checking integration settings…')
+      show('keys.checking')
       saved=await request()
       show('')
-    }catch{show(web?'Cannot read settings. Check Humanoit Companion and try again.':'Cannot read settings. Check that the local Humanoit server is running.',true)}
+    }catch{show(web?'keys.webFailed':'keys.localFailed',true)}
     finally{loading=false}
   }
   function clear(){
@@ -108,7 +112,7 @@ export function integrationPages(changed){
     try{
       if(!await ensureCompanion('keys',{signal:lifetime.signal}))throw Error()
       await request(changes)
-    }catch{throw Error(web?'Could not save integrations. Check Humanoit Companion and try again.':'Could not save integrations. Check the local server and try again.')}
+    }catch{throw Object.assign(Error('Could not save integrations.'),{code:'integration-save'})}
     clear()
     window.dispatchEvent(new Event('humanoit-keys-changed'))
   }

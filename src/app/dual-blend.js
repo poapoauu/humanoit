@@ -4,7 +4,8 @@
 import {commitBlend,setFaceBlend} from '../head/operations.js'
 import {isRigged} from '../rig/schema.js'
 import {labelOf} from './storage.js'
-import {button} from './ui.js'
+import {messageButton} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 const clone=structuredClone
 export const canPair=(ctx,keys)=>ctx.s.engine==='epic'&&!ctx.fixed&&!isRigged(ctx.s)&&keys?.length>0&&
   keys.length<=3&&keys.every(id=>ctx.library.get(id)?.kind==='preset'&&ctx.body.head?.nativePresets[id])
@@ -95,7 +96,7 @@ function begin(ctx,keys,origin,region){
     changed=true
     if(released){
       finished=true
-      if(active&&dual)ctx.notify('Head and body blended · Undo restores both')
+      if(active&&dual)ctx.notify(t('blend.paired'))
     }
   }
   function schedule(){
@@ -109,7 +110,7 @@ function begin(ctx,keys,origin,region){
   }
   async function load(){
     busy=true
-    ready=await ctx.task(dual?'Preparing head and body…':'Preparing body sources…',async()=>{
+    ready=await ctx.task(t(dual?'blend.preparingPair':'blend.preparingBody'),async()=>{
       const [plan]=await Promise.all([ctx.planBlend({...before,layers}),ctx.body.head.enableCreator()])
       return plan
     })
@@ -134,7 +135,7 @@ function begin(ctx,keys,origin,region){
 }
 export function pairedButton(ctx,keys,origin,read){
   if(!canPair(ctx,keys))return null
-  const control=button('Blend head and body',()=>pairedDrag(ctx,keys,origin)?.apply(read(),'end'),'Blend','secondary fill')
+  const control=messageButton('blend.pair',()=>pairedDrag(ctx,keys,origin)?.apply(read(),'end'),'Blend','secondary fill')
   ctx.watch(()=>control.disabled=!read().some(x=>x>0))
   return control
 }

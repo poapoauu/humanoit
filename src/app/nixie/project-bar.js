@@ -1,5 +1,6 @@
 // Adapted from NixieFX ProjectTopBar. In Humanoit, open documents can
 // include unnamed drafts, so the switcher also exposes individual tabs.
+import {messageAttribute,messageButton,messageTool} from '../../i18n/dom.js'
 import {h,div,span,icon,attr,button,tool} from '../ui.js'
 import {catalog,projectStore} from '../project-catalog.js'
 import {hasNewContent} from '../../platform/content.js'
@@ -47,8 +48,8 @@ export function projectBar(ctx){
   const brand=attr(button('',openMenu,'','brand','File menu'),{'aria-haspopup':'menu','aria-label':'Humanoit menu'})
   brand.append(logo,h('strong','pg-brand-name','Humanoit',span('',' Editor')))
   const menu=attr(tool('Menu','Project menu',openMenu,'file-menu'),{'aria-haspopup':'menu',title:'File menu'})
-  const name=attr(h('input','project-name'),{'aria-label':'Project name',maxlength:80,spellcheck:false})
-  const tabs=attr(div('pg-project-tabs'),{'aria-label':'Open projects',role:'group'})
+  const name=messageAttribute(attr(h('input','project-name'),{maxlength:80,spellcheck:false}),'aria-label','project.name')
+  const tabs=messageAttribute(attr(div('pg-project-tabs'),{role:'group'}),'aria-label','project.openTabs')
   const reveal=()=>tabs.querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'})
   new ResizeObserver(reveal).observe(tabs)
   ctx.renameProject=()=>{
@@ -71,11 +72,11 @@ export function projectBar(ctx){
     if(e.key==='Enter')name.blur()
     if(e.key==='Escape'){e.stopPropagation();name.value=ctx.s.name;name.blur()}
   }
-  const picker=attr(tool('ChevronDown','Switch project',()=>projectList(ctx,picker),'pg-project-select'),
+  const picker=attr(messageTool('ChevronDown','project.switch',()=>projectList(ctx,picker),'pg-project-select'),
     {'aria-haspopup':'dialog','aria-expanded':false})
   const switcher=div('pg-project-switcher',tabs,picker)
-  const settings=attr(button('Settings',()=>ctx.preferences(),'Settings','pg-app-btn'),{'aria-label':'Settings',title:'Settings'})
-  const open=attr(button('Open',()=>ctx.files.show(),'FolderOpen','pg-app-btn open-project'),{'aria-label':'Open project',title:'Open project (⌘O)'})
+  const settings=messageAttribute(messageButton('settings.title',()=>ctx.preferences(),'Settings','pg-app-btn','settings.title'),'aria-label','settings.title')
+  const open=messageAttribute(messageButton('common.open',()=>ctx.files.show(),'FolderOpen','pg-app-btn open-project','project.openShortcut'),'aria-label','project.open')
   const stop=attr(button('MCP',()=>ctx.assistant.disable(),'Unlink','pg-app-btn mcp-stop','Disconnect AI assistant'),
     {'aria-label':'Disconnect AI assistant'})
   const sync=()=>{stop.hidden=!ctx.assistant.enabled;stop.title=ctx.assistant.status+' · Disconnect AI assistant'}

@@ -1,3 +1,4 @@
+import {t} from '../../i18n/index.js'
 import {createView} from './features.js'
 import {browFrame,traceBrow} from './brow-trace.js'
 import {browTarget} from './brow-image.js'
@@ -10,7 +11,7 @@ export async function fitBrows(ctx,state,data,progress=async()=>{}){
   if(!item?.height||!data?.photo||!data.points?.[336]||data.crop)return skip('Use a clear front face reference.')
   if(state.look.browDensity===0)return skip('Eyebrow hair is hidden.')
   if(Math.abs(item.camera?.yaw||0)>28)return skip('Use a front view for eyebrow fitting.')
-  await progress('Checking visible brow edges…')
+  await progress(t('fit.browEdges'))
   const frame=browFrame(data)
   const {span}=frame
   const traces=[0,1].map(i=>traceBrow(data.photo,frame,i))
@@ -30,7 +31,7 @@ export async function fitBrows(ctx,state,data,progress=async()=>{}){
   if(!gaps.length||!Number.isFinite(gaps[gaps.length>>1])||gaps[gaps.length>>1]>.074*span)return skip('Align the front face before fitting eyebrows.')
   const target=browTarget(data.photo,frame,traces)
   if(!target)return skip('No reliable visible brow pixels. Check alignment and fringe.')
-  await progress('Isolating the visible brow hairs…')
+  await progress(t('fit.browHairs'))
   const sampler=await createPortraitSampler(ctx,state,data)
   try{return await searchBrows(state,sampler,target,progress)}
   finally{sampler.dispose()}

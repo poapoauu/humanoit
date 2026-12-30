@@ -1,7 +1,8 @@
 import {studioTint} from '../studio/base-layer.js'
 import {viewportPages} from './settings/pages.js'
 import {settingsSession} from './settings/session.js'
-import {button,div,titleRow} from './ui.js'
+import {message,messageButton} from '../i18n/dom.js'
+import {div,titleRow} from './ui.js'
 
 // Viewport edits share the application settings fields and Save semantics.
 // Keep incomplete edits while switching tools and release unsaved previews
@@ -9,7 +10,7 @@ import {button,div,titleRow} from './ui.js'
 export function viewportProperties(ctx){
   let session,undock
   return {
-    key:'viewport',title:'Viewport',icon:'Monitor',
+    key:'viewport',title:message('editor.viewport'),icon:'Monitor',
     undockSettings(){return undock()},
     release(){session?.cancel()},
     render(watch){
@@ -20,8 +21,8 @@ export function viewportProperties(ctx){
         live=state()
         dirty=false
         session=settingsSession(ctx)
-        const cancel=button('Cancel',()=>{session.cancel();mount()},'','secondary')
-        const save=button('Save viewport settings',async()=>{
+        const cancel=messageButton('common.cancel',()=>{session.cancel();mount()},'','secondary')
+        const save=messageButton('viewport.save',async()=>{
           if(busy)return
           busy=true
           panel.inert=true
@@ -37,7 +38,7 @@ export function viewportProperties(ctx){
           dirty=pages.some(page=>page.fields.some(session.dirty))
           actions.hidden=!dirty
         })
-        const fields=div('pad stack',pages.flatMap(page=>[titleRow(page.title),page.content]))
+        const fields=div('pad stack',pages.flatMap(page=>[titleRow(message('settings.'+page.id)),page.content]))
         fields.oninput=e=>{
           if(e.target.type==='number'){dirty=true;actions.hidden=false}
         }

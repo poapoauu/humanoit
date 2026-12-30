@@ -1,27 +1,28 @@
 import pkg from '../../package.json' with {type:'json'}
-import {attr,div,h,span,tool,toggle} from './ui.js'
+import {message,messageAttribute,messageTool} from '../i18n/dom.js'
+import {attr,div,h,span,toggle} from './ui.js'
 import {usagePreference,setUsagePreference} from '../platform/web/usage.js'
 
 export function showAbout(){
-  const dialog=attr(h('dialog','window about-window'),{'aria-label':'About Humanoit'})
+  const dialog=messageAttribute(h('dialog','window about-window'),'aria-label','editor.about')
   const close=()=>dialog.close()
   const logo=attr(h('img'),{src:'./humanoit.png',width:48,height:48,alt:''})
-  const credits=attr(h('a','','Licenses and credits'),{
+  const credits=attr(h('a','',message('packages.credits')),{
     href:'./licenses/index.html',target:'_blank',rel:'noopener'
   })
   dialog.append(
-    div('modal-top',h('h2','','About Humanoit'),tool('X','Close dialog',close)),
+    div('modal-top',h('h2','',message('editor.about')),messageTool('X','common.closeDialog',close)),
     div('modal-main',
-      div('about-brand',logo,div('',h('strong','','Humanoit Editor'),span('','Version '+pkg.version))),
-      h('p','','Create and animate 3D characters in your browser. Shape faces and bodies, style hair and clothing, and preview motion in one workspace.'),
+      div('about-brand',logo,div('',h('strong','',message('editor.name')),span('',message('about.version',{version:pkg.version})))),
+      h('p','',message('about.description')),
       div('about-technology',credits)))
   const usage=import.meta.env.MODE==='web'?usagePreference():null
   if(usage!==null){
-    const control=toggle('Include this browser in usage counts',usage,enabled=>{
+    const control=toggle(message('about.usage'),usage,enabled=>{
       if(!setUsagePreference(enabled))control.querySelector('input').checked=!enabled
     })
     dialog.querySelector('.modal-main').append(div('about-technology',control,
-      h('small','','Humanoit stores a random ID in this browser to count visits, editor loads and active days. No project data or input contents are sent. Turning this off removes the ID and stops future counts.')))
+      h('small','',message('about.usageNote'))))
   }
   dialog.onclose=()=>dialog.remove()
   dialog.onclick=e=>{

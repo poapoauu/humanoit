@@ -1,3 +1,4 @@
+import {message,messageAttribute,messageButton,messageTool,setMessage} from '../i18n/dom.js'
 import {clips as builtins,loadClip,labelOfClip,clipGroups} from '../motion/clip.js'
 import {setupSitting,sittingView} from '../motion/sitting-setup.js'
 import {sitting,seatedTrack} from '../motion/sitting.js'
@@ -372,8 +373,8 @@ export function motionPlayback(ctx){
     }catch(e){ctx.error(e)}
   }
   function contacts(){
-    const area=div('pad stack dyn-tools',h('h3','','Contact timeline'))
-    const solve=button('Solve full clip',async()=>{
+    const area=div('pad stack dyn-tools',h('h3','',message('motion.contacts')))
+    const solve=messageButton('motion.solve',async()=>{
       if(!ready?.body||!enabled||!bodyTrack()||!ctx.dynamics.enabled)return ctx.notify('Play a body clip with Dynamics enabled first.')
       pause()
       await ctx.task('Solving contacts…',async()=>{
@@ -503,20 +504,21 @@ export function motionPlayback(ctx){
       return area
     }
     const headline=span('motion-heading'),sub=span('motion-sub')
-    const timeline=attr(h('input','motion-time'),{type:'range',min:0,max:1,step:'any','aria-label':'Animation time'})
+    const timeline=attr(h('input','motion-time'),{type:'range',min:0,max:1,step:'any'})
+    messageAttribute(timeline,'aria-label','motion.time')
     let resume=0
     timeline.onpointerdown=()=>{resume=direction;pause()}
     timeline.oninput=()=>seek(+timeline.value)
     timeline.onchange=()=>{if(resume){start(selected,resume,+timeline.value);resume=0}}
     timeline.onpointercancel=()=>{resume=0}
-    const previous=tool('ChevronLeft','Previous frame',()=>step(-1))
-    const next=tool('ChevronRight','Next frame',()=>step(1))
-    const reverse=tool('Play','Play in reverse',()=>direction===-1?pause():start(selected,-1),'reverse')
-    const forward=tool('Play','Play animation',()=>direction===1?pause():start(selected,1),'forward')
-    const end=tool('X','Stop animation',cancelPreview)
+    const previous=messageTool('ChevronLeft','motion.previous',()=>step(-1))
+    const next=messageTool('ChevronRight','motion.next',()=>step(1))
+    const reverse=messageTool('Play','motion.reverse',()=>direction===-1?pause():start(selected,-1),'reverse')
+    const forward=messageTool('Play','motion.play',()=>direction===1?pause():start(selected,1),'forward')
+    const end=messageTool('X','motion.stop',cancelPreview)
     const clock=span('motion-clock'),count=span('motion-frames')
     const rate=select('Playback speed',[[.25,'0.25×'],[.5,'0.5×'],[1,'1×'],[1.5,'1.5×'],[2,'2×']],speed,x=>speed=+x,'slim')
-    const loop=toggle('Loop',repeat,x=>repeat=x)
+    const loop=toggle(message('motion.loop'),repeat,x=>repeat=x)
     const transport=div('motion-transport',div('split',clock,count),timeline,
       div('motion-buttons',previous,reverse,forward,next,end,rate))
     const tracks=choose('Preview tracks',[['both','Both'],['body','Body'],['face','Face']],mode,v=>{
@@ -524,11 +526,11 @@ export function motionPlayback(ctx){
       if(enabled&&ready){clearPreview();player=null;prepareTake()}
       sync()
     })
-    const planting=toggle('Keep one foot grounded',!!clips[selected].planted,value=>{
+    const planting=toggle(message('motion.grounded'),!!clips[selected].planted,value=>{
       if(ready?.external){ready.planted=value;clearPreview();player=null;prepareTake()}
     })
     const trackSettings=div('motion-tracks',tracks,planting,loop)
-    const apply=button('Keep this frame',keep,'Check','secondary fill')
+    const apply=messageButton('motion.keepFrame',keep,'Check','secondary fill')
     const focus=button('Face',()=>ctx.focus('head'),'ScanFace','secondary')
     const full=button('Body',()=>ctx.focus(selected==='Sitting'?'full':'far'),'PersonStanding','secondary')
     const hero=div('pad stack motion-main',div('motion-title',div('',headline,sub),div('motion-look',full,focus)),transport,trackSettings,apply)
@@ -544,7 +546,7 @@ export function motionPlayback(ctx){
       ctx.view.restore(sittingView(ctx.s.camera,ctx.stage.figure.geometry.boundingBox.max.y/1.295))
       ctx.updateView()
     },'PersonStanding','secondary fill','Replace pose offsets and apply the captured skin and pink toenails')
-    const bakeAll=button('Playback settings',()=>ctx.preferences('playback'),'Settings','link')
+    const bakeAll=messageButton('motion.settings',()=>ctx.preferences('playback'),'Settings','link')
     const seatedTools=div('stack',bakeAll,div('split',feet,wear),setup)
     hero.insertBefore(seatedTools,apply)
     area.append(hero)
@@ -555,7 +557,7 @@ export function motionPlayback(ctx){
       else{
         area.append(div('pad stack',ctx.dynamics.compare()))
         if(ctx.sub==='Contacts')area.append(contacts())
-        else area.append(div('pad',button('Import GLB, FBX or bake',addFile,'FileUp','secondary fill')))
+        else area.append(div('pad',messageButton('motion.import',addFile,'FileUp','secondary fill')))
       }
     }
     const captures=library?Object.keys(clips).filter(k=>!builtins[k]):clips.Sitting?['Sitting']:[]
@@ -575,7 +577,7 @@ export function motionPlayback(ctx){
       if(group==='Motion capture')hero.after(section)
       else area.append(section)
     }
-    if(!library||ctx.sub==='Library')area.append(div('pad',info('Preview only. Keep a frame to save the pose with the project. Space plays or pauses. Esc restores your pose.')))
+    if(!library||ctx.sub==='Library')area.append(div('pad',info(message('motion.previewNote'))))
     sync=()=>{
       const item=clips[selected],isPose=selected.endsWith('Pose')
       const running=!!direction&&enabled
@@ -590,7 +592,7 @@ export function motionPlayback(ctx){
       timeline.style.setProperty('--progress',100*time/item.length+'%')
       timeline.setAttribute('aria-valuetext',time.toFixed(2)+' seconds')
       clock.textContent=time.toFixed(2)+' / '+item.length.toFixed(2)+' s'
-      count.textContent='Frame '+(Math.min(item.frames,Math.round(time*item.fps)+1))+' / '+item.frames
+      setMessage(count,'motion.frame',{frame:Math.min(item.frames,Math.round(time*item.fps)+1),total:item.frames})
       transport.hidden=isPose
       trackSettings.hidden=isPose
       tracks.hidden=!!item.external||!!item.baked
@@ -601,16 +603,18 @@ export function motionPlayback(ctx){
       for(const [btn,id] of buttons)pressed(btn,id===selected)
       for(const b of tracks.children)pressed(b,b.dataset.id===mode)
       apply.disabled=!enabled||loading||!!takePlayer?.buffering;end.disabled=!enabled&&!loading
-      apply.lastChild.textContent=isPose?(enabled?'Keep expression':'Preview expression'):'Keep this frame'
+      setMessage(apply.lastChild,isPose?(enabled?'motion.keepExpression':'motion.previewExpression'):'motion.keepFrame')
       if(isPose&&!enabled&&!loading){
         apply.disabled=false;apply.onclick=()=>selectClip(selected)
       }else apply.onclick=keep
-      for(const [btn,dir,text] of [[forward,1,'Play animation'],[reverse,-1,'Play in reverse']]){
+      for(const [btn,dir,text] of [[forward,1,'motion.play'],[reverse,-1,'motion.reverse']]){
         const iconName=direction===dir?'Pause':'Play'
         if(btn.dataset.symbol!==iconName){
           btn.replaceChildren(icon(iconName))
           btn.dataset.symbol=iconName
-          btn.setAttribute('aria-label',btn.title=direction===dir?'Pause animation':text)
+          const key=direction===dir?'motion.pause':text
+          messageAttribute(btn,'title',key)
+          messageAttribute(btn,'aria-label',key)
         }
       }
       pressed(reverse,direction===-1)

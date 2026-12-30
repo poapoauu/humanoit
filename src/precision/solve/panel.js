@@ -1,41 +1,54 @@
 import './panel.css'
-import {h,button,div,span,attr,download} from '../../app/ui.js'
+import {h,div,span,attr,download} from '../../app/ui.js'
+import {message,messageAttribute,messageButton,setMessage} from '../../i18n/dom.js'
+import {currentLanguage,t} from '../../i18n/index.js'
 import {anchors} from './surface.js'
 
+function limitName(id){
+  if(currentLanguage()==='en')return id
+  const [side,control]=id.includes('.')?id.split('.'):[null,id]
+  const key=['anatomy.','faceEdit.shape.','eyeShape.'].map(prefix=>prefix+control).find(key=>t(key)!==key)
+  if(!key)return id
+  const name=t(key)
+  return side==='left'||side==='right'?t(side==='left'?'faceMarker.side.L':'faceMarker.side.R',{name}):name
+}
+
 export function fitDialog(file,doc,direct,apply){
-  if(!file.size||file.size>320e6)throw Error('Choose a head mesh under 320 MB.')
+  if(!file.size||file.size>320e6)throw Error(t('surfaceFit.meshSize'))
   const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module',name:'Fit facial sliders'})
-  const dialog=h('dialog','shape-fit')
+  const dialog=messageAttribute(h('dialog','shape-fit'),'aria-label','surfaceFit.title')
   const close=()=>dialog.close()
   dialog.onclose=()=>{worker.terminate();dialog.remove()}
-  const status=attr(div('fit-status','Opening mesh…'),{'aria-live':'polite'})
-  const body=div('fit-body'),actions=div('actions'),cancel=button('Cancel',close)
+  const status=attr(div('fit-status',message('surfaceFit.opening')),{'aria-live':'polite'})
+  const body=div('fit-body'),actions=div('actions'),cancel=messageButton('common.cancel',close)
   const footer=(...buttons)=>actions.replaceChildren(cancel,...buttons)
   footer()
-  dialog.append(h('strong','','Fit to 3D surface'),status,body,actions)
+  dialog.append(h('strong','',message('surfaceFit.title')),status,body,actions)
   document.body.append(dialog);dialog.showModal()
-  const canvas=attr(h('canvas'),{width:900,height:900,'aria-label':'Mark facial landmarks on the mesh'})
+  const canvas=attr(h('canvas'),{width:900,height:900})
   const ctx=canvas.getContext('2d')
   let marks={},rgba
   const bite=attr(h('input'),{type:'checkbox'})
-  const option=h('label','fit-option',bite,'Allow jaw and dental changes')
   function mark(){
     const k=Object.keys(marks).length
-    status.textContent=k<anchors.length?'Mark '+(k+1)+' of 7 · '+anchors[k][1]:'Seven marks ready · Check their positions'
+    if(k<anchors.length)setMessage(status,'surfaceFit.mark',()=>({
+      step:k+1,total:anchors.length,point:t('surfaceFit.anchor.'+anchors[k][0])
+    }))
+    else setMessage(status,'surfaceFit.ready')
     ctx.putImageData(new ImageData(rgba,900,900),0,0)
     for(const [x,y] of Object.values(marks)){
       ctx.fillStyle='#ffce58';ctx.strokeStyle='#35200d';ctx.lineWidth=2
       ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.stroke()
     }
-    const back=button('Undo mark',()=>{delete marks[anchors[k-1][0]];mark()})
+    const back=messageButton('surfaceFit.undo',()=>{delete marks[anchors[k-1][0]];mark()})
     back.disabled=!k
-    const turn=button('Turn 90°',()=>{body.replaceChildren();footer();worker.postMessage({turn:90})})
-    const solve=button('Fit sliders',()=>{
-      body.replaceChildren(div('hint','Fitting the current expression. Only shape controls will change.'))
+    const turn=messageButton('surfaceFit.turn',()=>{body.replaceChildren();footer();worker.postMessage({turn:90})})
+    const solve=messageButton('surfaceFit.fit',()=>{
+      body.replaceChildren(div('hint',message('surfaceFit.fitting')))
       footer()
       worker.postMessage({points:marks,doc,direct,fitBite:bite.checked})
     },'ScanFace','primary')
-    solve.disabled=k!==7
+    solve.disabled=k!==anchors.length
     footer(turn,back,solve)
   }
   canvas.onclick=e=>{
@@ -45,37 +58,40 @@ export function fitDialog(file,doc,direct,apply){
     marks[next[0]]=[Math.floor((e.clientX-rect.left)*900/rect.width),Math.floor((e.clientY-rect.top)*900/rect.height)]
     mark()
   }
-  function fail(message){
-    status.textContent=message;footer();body.replaceChildren()
+  function fail(key,values){
+    setMessage(status,key,values);footer();body.replaceChildren()
     worker.terminate()
   }
-  worker.onerror=e=>fail(e.message||'Could not open the fitting worker.')
+  worker.onerror=e=>e.message?fail('surfaceFit.failed',{detail:e.message}):fail('surfaceFit.workerFailed')
   worker.onmessage=({data})=>{
-    if(data.error)return fail(data.error)
-    if(data.message)status.textContent=data.message
+    if(data.errorKey)return fail(data.errorKey,data.anchor==null?undefined:
+      ()=>({point:t('surfaceFit.anchor.'+data.anchor)}))
+    if(data.error)return fail('surfaceFit.failed',{detail:data.error})
+    if(data.messageKey)setMessage(status,data.messageKey)
     if(data.rgba){
       rgba=data.rgba;marks={}
-      body.replaceChildren(canvas,div('hint','Use a front-facing head. Mark the corners from screen left to right. Hair or hands over the face can affect the fit.'))
-      body.append(option,div('hint','Uses only editable sliders. Point edits stay unchanged. Inspect the bite and smile after fitting.'))
+      messageAttribute(canvas,'aria-label','surfaceFit.canvas')
+      body.replaceChildren(canvas,div('hint',message('surfaceFit.meshHint')))
+      body.append(h('label','fit-option',bite,message('surfaceFit.bite')),div('hint',message('surfaceFit.sliderHint')))
       mark()
     }
     if(data.entry){
       const {iteration,validation}=data.entry
-      status.textContent='Step '+iteration+' of 12 · '+validation.All.mean.toFixed(2)+' mm on reserved points'
+      setMessage(status,'surfaceFit.step',{step:iteration,mean:validation.All.mean.toFixed(2)})
     }
     if(data.fit){
       worker.terminate()
       const {head,report}=data.fit,a=report.history[0].validation,b=report.history.at(-1).validation
-      status.textContent=a.All.mean.toFixed(2)+' → '+b.All.mean.toFixed(2)+' mm · '+b.All.n+' reserved points'
-      body.replaceChildren(div('hint','Average distance to the aligned surface. Alignment error at the seven marks was '+data.rms.toFixed(2)+' mm.'))
+      setMessage(status,'surfaceFit.result',{before:a.All.mean.toFixed(2),after:b.All.mean.toFixed(2),count:b.All.n})
+      body.replaceChildren(div('hint',message('surfaceFit.alignment',{error:data.rms.toFixed(2)})))
       for(const [name,{mean}] of Object.entries(b))if(name!=='All'){
-        body.append(div('metric',name,span('',a[name].mean.toFixed(2)+' → '+mean.toFixed(2)+' mm')))
+        body.append(div('metric',message('surfaceFit.region.'+name),span('',a[name].mean.toFixed(2)+' → '+mean.toFixed(2)+' mm')))
       }
-      body.append(div('hint',report.controls+' variables · '+report.history.at(-1).normalWarnings+' of '+report.samples+' samples have uncertain surface direction.'))
-      if(report.limits.length)body.append(div('hint','At limit · '+report.limits.join(', ')))
-      const accept=button('Apply fit',()=>{apply(head);close()},'Check','primary')
+      body.append(div('hint',message('surfaceFit.samples',{controls:report.controls,warnings:report.history.at(-1).normalWarnings,samples:report.samples})))
+      if(report.limits.length)body.append(div('hint',message('surfaceFit.limits',()=>({names:report.limits.map(limitName).join(', ')}))))
+      const accept=messageButton('surfaceFit.apply',()=>{apply(head);close()},'Check','primary')
       accept.disabled=report.history.length===1
-      footer(button('Report',()=>{
+      footer(messageButton('surfaceFit.report',()=>{
         download(JSON.stringify({alignmentRms:data.rms,marks,...report},null,2),'surface-fit.json','application/json')
       }),accept)
     }

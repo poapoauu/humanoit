@@ -10,6 +10,14 @@ const entries={
 }
 async function start(){
   const entry=document.querySelector('#app[data-entry]').dataset.entry
+  const loading=document.getElementById('loading')
+  if(loading&&entry==='editor'){
+    const {initializeLanguage,messageAttribute,setMessage}=await import('./i18n/dom.js')
+    setMessage(loading.querySelector('strong'),'editor.name')
+    setMessage(loading.querySelector('[role=status]'),'startup.preparing')
+    messageAttribute(loading.querySelector('progress'),'aria-label','startup.loading')
+    initializeLanguage()
+  }
   const web=import.meta.env.MODE==='web'
   const editorReady=web&&entry==='editor'?startUsage():undefined
   if(web&&entry==='editor'){
@@ -56,6 +64,7 @@ async function start(){
     }
     await import('./epic/tables.js')
   }catch{
+    const {initializeLanguage,languageControl,setMessage}=await import('./i18n/dom.js')
     const panel=document.createElement('section')
     panel.className='pack-message'
     panel.innerHTML=`<img src="./humanoit.png" alt="" width="44" height="44">
@@ -63,23 +72,30 @@ async function start(){
       <p>This edition of Humanoit needs a licensed character pack. The pack is stored separately from the editor.</p>
       <p>Choose Set up packages to download missing character files.</p>
       <button type="button">Try again</button> <a href="./licenses/index.html">Licenses and credits</a>`
-    if(web)panel.querySelectorAll('p')[1].textContent='Reconnect the local character pack and check its Runtime and Tables folders.'
+    const [description,hint]=panel.querySelectorAll('p')
+    setMessage(panel.querySelector('h1'),'startup.requiredData')
+    setMessage(description,'startup.packSeparate')
+    setMessage(hint,web?'startup.reconnectPack':'startup.setupHint')
     const retry=panel.querySelector('button')
+    setMessage(retry,'common.retry')
+    setMessage(panel.querySelector('a'),'packages.credits')
+    panel.append(languageControl())
     retry.onclick=()=>location.reload()
     if(!web){
       const setup=document.createElement('button')
       setup.type='button'
-      setup.textContent='Set up packages'
+      setMessage(setup,'startup.setupPackages')
       setup.onclick=async()=>{
         try{
           const {characterSetup}=await import('./app/character-setup.js')
           if((await characterSetup({startup:true}))?.coreReady)location.reload()
-        }catch(error){panel.querySelectorAll('p')[1].textContent=error.message}
+        }catch(error){hint.textContent=error.message}
       }
       retry.before(setup)
     }
     const app=document.querySelector('#app')
     app.replaceChildren(panel)
+    initializeLanguage()
     return
   }
   await entries[entry](choice)

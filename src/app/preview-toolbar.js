@@ -1,8 +1,10 @@
+import {messageAttribute,messageButton,messageTool,setMessage} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 import {views,crops} from '../studio/view.js'
 import {routines} from '../motion/routines.js'
 import {controlFinder} from './control-finder.js'
 import {referenceBoard} from './reference-board.js'
-import {$,attr,button,choose,div,icon,pressed,select,span,tool} from './ui.js'
+import {$,button,choose,div,icon,pressed,select,span} from './ui.js'
 
 /**
  * A mode owns its camera and contributes controls to the shared viewport.
@@ -23,14 +25,20 @@ import {$,attr,button,choose,div,icon,pressed,select,span,tool} from './ui.js'
 /** @returns {PreviewMode} */
 function studioPreview(ctx,host){
   const angle=select('Camera angle',views,'front',key=>{ctx.view.orient(key);ctx.updateView()},'flat')
-  const name=span('camera-label','Front')
+  const name=span('camera-label')
+  setMessage(name,'viewport.view.front')
   const view=div('cam-selector',icon('Box',16),name,icon('ChevronDown',13),angle)
   const crop=select('Focus area',crops,'full',id=>ctx.focus(id),'flat')
-  const area=span('crop-label','Full body')
+  const area=span('crop-label')
+  setMessage(area,'viewport.crop.full')
   const focus=div('cam-selector crop',area,icon('ChevronDown',13),crop)
   const angles=new Map(Object.entries(views).map(([id,label])=>[label,id]))
   const angleSelect=$('select',angle),cropSelect=$('select',crop)
-  const spin=tool('Rotate3D','Turntable (Space)',()=>{ctx.view.turntable();ctx.updateView()},'puck')
+  messageAttribute(angleSelect,'aria-label','viewport.angle')
+  messageAttribute(cropSelect,'aria-label','viewport.focus')
+  for(const option of angleSelect.options)setMessage(option,'viewport.view.'+option.value)
+  for(const option of cropSelect.options)setMessage(option,'viewport.crop.'+option.value)
+  const spin=messageTool('Rotate3D','viewport.turntable',()=>{ctx.view.turntable();ctx.updateView()},'puck')
   return {
     navigation:[view,span('vline'),focus],actions:[spin],
     zoom:factor=>ctx.view.zoom(factor),fit:()=>ctx.focus('full'),
@@ -61,10 +69,12 @@ function studioPreview(ctx,host){
       return true
     },
     update(){
-      const c=ctx.view.name(),id=angles.get(c)||'',label=crops[ctx.crop]||crops.full
-      if(name.textContent!==c)name.textContent=c
+      const c=ctx.view.name(),id=angles.get(c)||''
+      if(id)setMessage(name,'viewport.view.'+id)
+      else if(c==='Custom')setMessage(name,'viewport.view.custom')
+      else if(name.textContent!==c)name.textContent=c
       if(angleSelect.value!==id)angleSelect.value=id
-      if(area.textContent!==label)area.textContent=label
+      setMessage(area,'viewport.crop.'+(Object.hasOwn(crops,ctx.crop)?ctx.crop:'full'))
       if(cropSelect.value!==ctx.crop)cropSelect.value=ctx.crop
       pressed(spin,ctx.view.spin)
     }
@@ -88,20 +98,27 @@ export function previewToolbar(ctx,stage,viewport,host,rack){
     const view=current()
     if(!view.locked)view.zoom(factor)
   }
-  const minus=tool('Minus','Zoom out',()=>zoom(1/1.18))
-  const plus=tool('Plus','Zoom in',()=>zoom(1.18))
-  const readout=button('100%',fit,'','zoom-readout','Fit view')
+  const minus=messageTool('Minus','viewport.zoomOut',()=>zoom(1/1.18))
+  const plus=messageTool('Plus','viewport.zoomIn',()=>zoom(1.18))
+  const readout=messageAttribute(button('100%',fit,'','zoom-readout'),'title','viewport.fit')
   const percent=$('span',readout)
-  const frame=tool('Scan','Fit view (F)',fit,'puck fit')
+  const frame=messageTool('Scan','viewport.fitShortcut',fit,'puck fit')
   const modes=[['studio','Studio','Sun'],['clay','Clay','Box'],['wire','Wire','Grid3X3'],['rig','Rig','Bone']]
   const mat=choose('Viewport material',modes,ctx.s.look.shade,v=>ctx.shade(v),'material floating')
-  for(const [id,label] of modes)attr($('[data-id="'+id+'"]',mat),{'aria-label':label,title:label})
-  const toggle=attr(button('References',references.openOrClose,'Image','ref-toggle'),{'aria-label':'References'})
-  const dynamic=attr(button('Dynamic',event=>{
+  messageAttribute(mat,'aria-label','viewport.material')
+  for(const [id] of modes){
+    const button=$('[data-id="'+id+'"]',mat),key='viewport.mode.'+id
+    setMessage(button.lastElementChild,key)
+    messageAttribute(button,'aria-label',key)
+    messageAttribute(button,'title',key)
+  }
+  const toggle=messageAttribute(messageButton('viewport.references',references.openOrClose,'Image','ref-toggle'),'aria-label','viewport.references')
+  const dynamic=messageButton('viewport.dynamic',event=>{
     if(event.shiftKey)ctx.motion.startRoutine(ctx.motion.dynamic?ctx.motion.time:0,{rebuild:true})
     else if(ctx.motion.dynamic)ctx.motion.cancelPreview()
     else ctx.motion.startRoutine()
-  },'Activity','dynamic-toggle'),{'aria-label':'Dynamic'})
+  },'Activity','dynamic-toggle')
+  messageAttribute(dynamic,'aria-label','viewport.dynamic')
   const actions=div('floating preview-actions')
   const bar=div('stage-bottom pg-scene-foot',div('floating zoom',minus,readout,plus),finder.toggle,mat,dynamic,toggle,actions)
   stage.append(bar)
@@ -116,7 +133,7 @@ export function previewToolbar(ctx,stage,viewport,host,rack){
     actions.replaceChildren(...view.actions,frame)
     if(view.strip)bar.before(view.strip)
     pressed(toggle,references.active)
-    toggle.title=references.active?'Close references':'Compare with reference images'
+    messageAttribute(toggle,'title',references.active?'viewport.closeReferences':'viewport.compareReferences')
     mounted=view
   }
   mount()
@@ -128,20 +145,25 @@ export function previewToolbar(ctx,stage,viewport,host,rack){
     pressed(dynamic,ctx.motion.dynamic)
     const preparing=ctx.motion.dynamic&&ctx.motion.loading
     const live=ctx.motion.provisional
-    const caption=live?'Dynamic · Live':preparing?'Preparing…':'Dynamic'
-    if(dynamic.lastElementChild.textContent!==caption)dynamic.lastElementChild.textContent=caption
+    setMessage(dynamic.lastElementChild,live?'viewport.live':preparing?'viewport.preparing':'viewport.dynamic')
     const busy=String(preparing||live)
     if(dynamic.getAttribute('aria-busy')!==busy)dynamic.setAttribute('aria-busy',busy)
-    let tip=live?'Playing live while the final motion bakes · Click to cancel':ctx.motion.dynamic?(ctx.motion.loading?'Loading… Click to cancel':'Stop dynamic preview (Esc)'):
-      'Play '+routines[ctx.motion.template].label+' · 5 s loop · Change routine in Settings → Playback'
-    tip+=' · Shift-click to rebake'
+    const tip=live?'viewport.dynamicLiveTip':preparing?'viewport.dynamicLoadingTip':
+      ctx.motion.dynamic?'viewport.dynamicStopTip':'viewport.dynamicPlayTip'
+    const routine=routines[ctx.motion.template]?.label
     const cloth=ctx.motion.clothStats
-    if(cloth)tip+=' · NeDO · '+cloth.device+' · '+(cloth.cached?'Cached':cloth.seconds+' s')
-    if(dynamic.title!==tip)dynamic.title=tip
+    messageAttribute(dynamic,'title','viewport.dynamicTip',()=>({
+      status:t(tip,{routine}),
+      stats:cloth?t('viewport.dynamicStats',{device:cloth.device,
+        duration:cloth.cached?t('viewport.dynamicCached'):t('viewport.dynamicSeconds',{seconds:cloth.seconds})}):''
+    }))
     if(ctx.eyes.quick.disabled!==ctx.motion.dynamic)ctx.eyes.quick.disabled=ctx.motion.dynamic
     const scale=view.scale
-    const label=scale==null?'Mixed':Math.round(scale*100)+'%'
-    if(percent.textContent!==label)percent.textContent=label
+    if(scale==null)setMessage(percent,'viewport.mixed')
+    else{
+      const label=Math.round(scale*100)+'%'
+      if(percent.textContent!==label)percent.textContent=label
+    }
     if(frame.disabled!==!!view.locked){
       for(const b of [minus,plus,readout,frame,finder.toggle])b.disabled=!!view.locked
     }

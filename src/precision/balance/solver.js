@@ -12,13 +12,13 @@ export function measureHead(rig,data,h){
 export function solveBalance({rig,data,head,target,enabled,strength,before,driver}){
   const start=measureHead(rig,data,head)
   const original=before?measureHead(rig,data,before).ratios:null
-  const skip=message=>({values:{},message})
-  if(!start.ratios||before&&!original)return skip('No usable front landmarks.')
-  if(!strength)return skip('Increase strength to adjust the face.')
+  const skip=messageKey=>({values:{},messageKey})
+  if(!start.ratios||before&&!original)return skip('balance.noLandmarks')
+  if(!strength)return skip('balance.needsStrength')
   const pins=protectedPoints(rig,head)
   const locked=new Set(links.filter(x=>!enabled.has(x.key)).map(x=>x.key))
   const rows=links.filter(({key})=>!locked.has(key)&&(!original||Math.abs(start.ratios[key]-original[key])>.00025))
-  if(!rows.length)return skip(original?'':'Select a relationship first.')
+  if(!rows.length)return skip(original?'':'balance.selectRelationship')
   const keys=new Set()
   for(const {key,vertical} of rows){
     // When directly editing a linked measurement, compensate through its
@@ -26,7 +26,7 @@ export function solveBalance({rig,data,head,target,enabled,strength,before,drive
     if(key!==driver)keys.add(key)
     else if(enabled.has('outline'))keys.add(vertical?'chinLength':'faceWidth')
   }
-  if(!keys.size)return skip('Kept your edit. The outline is locked.')
+  if(!keys.size)return skip('balance.keptEdit')
   const defaults=allPresets[head.preset]?.values
   const params=Array.from(keys,key=>{
     const v=head.values?.[key]??defaults?.[key]??0
@@ -63,10 +63,7 @@ export function solveBalance({rig,data,head,target,enabled,strength,before,drive
     if(!accepted)break
   }
   const result=values(x)
-  const changed=Object.keys(result).map(key=>{
-    const name=links.find(x=>x.key===key)?.name??rig.controls.find(c=>c.id===key).label
-    return name+' '+(result[key]>0?'+':'')+result[key]
-  })
-  const limit=blocked?'Restricted by pins or mesh safety.':loss(state)>4?'Reached an adjustment limit.':''
-  return {values:result,ratios:state.ratios,message:[changed.join(' · '),limit].filter(Boolean).join(' ')||'Already within range.'}
+  const messageKey=blocked?'balance.restricted':loss(state)>4?'balance.adjustmentLimit':
+    Object.keys(result).length?'':'balance.alreadyWithin'
+  return {values:result,ratios:state.ratios,messageKey}
 }

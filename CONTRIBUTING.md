@@ -20,6 +20,12 @@ Include the steps, expected result, actual result, browser and operating system.
 - With the development server running, use `node scripts/qa/settings.mjs` to check Settings with mock credentials or `node scripts/qa/cloth-cache.mjs` to exercise Dynamic previews in an isolated Chrome profile.
 - `npm run build` writes to `dist/`. To host the editor with Companion, set `HUMANOIT_EDITOR_ORIGIN` to the exact HTTPS origin, run `npm run build:web` and serve only `output/web/`. See [build and verification](docs/companion.md#build-and-verify) and the [release checklist](docs/packages.md#release-review). [Railway publishing](docs/companion.md#railway-releases) is a separate maintainer task.
 
+## Add interface translations
+
+Create a catalog in `src/i18n/locales/` and register its language tag, native label and direction in `src/i18n/index.js`. Use the keys from the English catalog and keep named placeholders intact. Missing translations fall back to English. Use the helpers in `src/i18n/dom.js` for visible labels and accessible names that update when the language changes. Leave user data, internal identifiers and original license terms as supplied.
+
+Run `node --test tests/platform/i18n.test.mjs` to check language selection and catalog entries.
+
 ## Code and assets
 
 By submitting original code or documentation, you agree to license your contribution under the [MIT License](LICENSE). You keep your copyright. Submit only work you have the right to contribute.

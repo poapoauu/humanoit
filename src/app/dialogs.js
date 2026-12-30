@@ -1,3 +1,5 @@
+import {message,messageAttribute} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 import {showAbout} from './about.js'
 import {settingsDialog} from './settings/dialog.js'
 import {legacyDraft,assemblyIncludesProject,projectTypes} from './storage.js'
@@ -96,22 +98,22 @@ export function bindDialogs(ctx){
     return conformDialog(ctx,modal,file)
   }
   ctx.menu=anchor=>menu(anchor,[
-    ['New project','FilePlus2',()=>ctx.files.fresh()],
-    ['Open project','FolderOpen',()=>ctx.files.show(),'⌘O'],
-    ['Import file','FileUp',()=>ctx.importAny()],
-    ...(ctx.s.engine==='epic'?[['Conform mesh…','Scan',()=>ctx.conformMesh()],['Custom mesh…','ScanLine',()=>ctx.customMesh()]]:[]),
+    [message('project.new'),'FilePlus2',()=>ctx.files.fresh()],
+    [message('project.open'),'FolderOpen',()=>ctx.files.show(),'⌘O'],
+    [message('project.import'),'FileUp',()=>ctx.importAny()],
+    ...(ctx.s.engine==='epic'?[[message('project.conformMesh'),'Scan',()=>ctx.conformMesh()],[message('project.customMesh'),'ScanLine',()=>ctx.customMesh()]]:[]),
     null,
-    ['Rename project…','FileText',()=>ctx.renameProject()],
-    ['Save project','Save',()=>ctx.files.save(),'⌘S'],
-    ['Save as…','Copy',()=>ctx.files.save(true),'⇧⌘S'],
-    ['Download project','FileDown',()=>ctx.downloadProject()],
-    ['Close project','X',()=>ctx.files.close()],
-    ...(legacyDraft()?[['Open old draft as copy','History',()=>ctx.recoverDraft()]]:[]),
+    [message('project.rename'),'FileText',()=>ctx.renameProject()],
+    [message('project.save'),'Save',()=>ctx.files.save(),'⌘S'],
+    [message('project.saveAsMenu'),'Copy',()=>ctx.files.save(true),'⇧⌘S'],
+    [message('project.download'),'FileDown',()=>ctx.downloadProject()],
+    [message('project.close'),'X',()=>ctx.files.close()],
+    ...(legacyDraft()?[[message('project.recoverDraft'),'History',()=>ctx.recoverDraft()]]:[]),
     null,
-    ['Settings','Settings',()=>ctx.preferences(),'⌘,'],
-    ['Change body engine','SwitchCamera',()=>ctx.changeEngine()],
-    ['Shortcuts and help','CircleHelp',()=>ctx.help(),'?'],
-    ['About Humanoit','Info',showAbout]
+    [message('settings.title'),'Settings',()=>ctx.preferences(),'⌘,'],
+    [message('project.changeEngine'),'SwitchCamera',()=>ctx.changeEngine()],
+    [message('project.shortcuts'),'CircleHelp',()=>ctx.help(),'?'],
+    [message('editor.about'),'Info',showAbout]
   ])
   ctx.presetMenu=(anchor,id)=>menu(anchor,[
     ['Open preset','FolderOpen',()=>ctx.loadCard(id)],
@@ -132,7 +134,7 @@ export function bindDialogs(ctx){
   ctx.help=()=>{
     const {main}=modal('Using Humanoit Editor')
     const table=div('key-list')
-    for(const [action,key] of [['Pan','Drag the preview'],['Orbit','Drag the gizmo or Alt + drag'],['Zoom','Wheel / pinch'],['Axis gizmo','Click an axis to snap'],['Axis views','1 Front · 3 Side · 7 Top'],['Opposite view','Shift + 1 / 3 / 7'],['Switch projection','5'],['Frame body','F'],['Find controls','I · Hover or tap the model · Esc to exit'],['Turntable','Space'],['Maximize viewport','Tab'],['Edit landmark depth','Shift + drag'],['Pin a sculpt point','Alt + click'],['Adjust a value','Drag · Shift for fine control'],['Enter a value','Click the number'],['Reset one slider','Click ↺ or double-click its label'],['Reset a section','Reset Body, Face, etc.'],['Reset all edits','Reset all · Undo to reverse'],['Undo & redo','⌘Z  ·  ⇧⌘Z'],['Save project','⌘S'],['Save as…','⇧⌘S'],['Open project','⌘O'],['Settings','⌘,']])
+    for(const [action,key] of [['Pan','Drag the preview'],['Orbit','Drag the gizmo or Alt + drag'],['Zoom','Wheel / pinch'],['Axis gizmo','Click an axis to snap'],['Axis views','1 Front · 3 Side · 7 Top'],['Opposite view','Shift + 1 / 3 / 7'],['Switch projection','5'],['Frame body','F'],['Find controls','I · Hover or tap the model · Esc to exit'],['Turntable','Space'],['Maximize viewport','Tab'],['Edit landmark depth','Shift + drag'],['Pin a sculpt point','Alt + click'],['Adjust a value','Drag · Shift for fine control'],['Enter a value','Click the number'],['Reset one slider','Click ↺ or double-click its label'],['Reset a section','Reset Body, Face, etc.'],['Reset all edits','Reset all · Undo to reverse'],['Undo & redo','⌘Z  ·  ⇧⌘Z'],[message('project.save'),'⌘S'],[message('project.saveAsMenu'),'⇧⌘S'],[message('project.open'),'⌘O'],[message('settings.title'),'⌘,']])
       table.append(div('line',span('',action),h('kbd','',key)))
     main.append(table,info('Body parameters are targets. Pinning keeps a target active while you edit other dimensions. The fit can differ from its target. Use Settings → Body ranges to extend target limits.'),
       info('Save sets the reset point for all sliders. Until your first save, Reset uses the starting point. Save as creates a separate file in ~/Humanoit/Projects.'),
@@ -183,10 +185,13 @@ export function bindDialogs(ctx){
       div('modal-bottom',button('Cancel',close,'','secondary'),button('Fit garment',()=>{close();ctx.addGarment(slot,file,fit)},'Shirt','primary')))
   }
   ctx.exportMenu=()=>{
-    if(ctx.hairPreview)return ctx.notify('Apply or leave the hairstyle preview before exporting.')
-    const {main,close}=modal('Export '+ctx.s.name,{cls:'export-window'})
+    if(ctx.hairPreview)return ctx.notify(t('export.hairPreview'))
+    const name=ctx.s.name
+    const {dialog,main,close}=modal(t('export.for',{name}),{cls:'export-window'})
+    dialog.querySelector('h2').replaceChildren(message('export.for',{name}))
+    messageAttribute(dialog,'aria-label','export.for',{name})
     const save=(name,description,ico,fn)=>main.append(action(name,description,ico,()=>{close();fn()}))
-    const send=kind=>()=>ctx.task('Preparing export…',async()=>{
+    const send=kind=>()=>ctx.task(t('export.preparing'),async()=>{
       const {exportAsset}=await import('./export.js')
       await exportAsset(ctx,kind)
     })
@@ -194,40 +199,40 @@ export function bindDialogs(ctx){
       ctx.preferences('textures').addEventListener('settings-saved',updateSize)
     },'Settings','secondary')
     const updateSize=()=>size.lastChild.textContent=ctx.resolution+' px'
-    size.setAttribute('aria-label','Texture settings')
-    main.append(div('line atlas',span('','Texture size per tile'),size))
-    save('Editable project','Humanoit file with local assets','FileBox',()=>ctx.downloadProject())
-    save('Rigged model','GLB with current pose and visible wardrobe','PersonStanding',send('glb'))
+    messageAttribute(size,'aria-label','export.textureSettings')
+    main.append(div('line atlas',span('',message('export.textureSize')),size))
+    save(message('export.project'),message('export.projectHint'),'FileBox',()=>ctx.downloadProject())
+    save(message('export.rigged'),message('export.riggedHint'),'PersonStanding',send('glb'))
     if(ctx.s.engine==='epic'){
-      if(isRigged(ctx.s))save('Animation rig','Neutral GLB with the clips selected in Pose → Rigging','Bone',send('animation'))
-      else save('Build animation rig','Join the body and face in Pose → Rigging','Bone',()=>ctx.switchTab('Pose',true,'Rigging'))
+      if(isRigged(ctx.s))save(message('export.animation'),message('export.animationHint'),'Bone',send('animation'))
+      else save(message('export.buildRig'),message('export.buildRigHint'),'Bone',()=>ctx.switchTab('Pose',true,'Rigging'))
     }
-    save('Surface model','OBJ mesh with current pose','Box',send('obj'))
-    if(ctx.clothing?.instances().length)main.append(info('Rigged model includes posed garments and materials. OBJ carries geometry only. Four-weight animation rigs include fitted stockings. Multi-weight rigs omit garments. Save the editable project to keep patterns and shader controls.'))
+    save(message('export.surface'),message('export.surfaceHint'),'Box',send('obj'))
+    if(ctx.clothing?.instances().length)main.append(info(message('export.wardrobeNote')))
     if(ctx.s.engine==='epic'){
-      main.append(titleRow('Creator state'))
-      save('Body state','Pins, shape and joint offsets · .body','Ruler',send('bodyState'))
-      save('Face state','Regions, sculpt detail and landmarks · .face','ScanFace',send('faceState'))
-      main.append(info('Use Import to apply either file to the current character. The other part stays in place.'))
-      main.append(titleRow('Assembly'))
-      save('Template meshes','Six neutral OBJ parts with original faces and UVs','Scan',send('templates'))
-      save('Local assembly',assemblyIncludesProject(ctx.s)?
-        'GLB, body and face states, measurements and editable shape':
-        'GLB, body and face states and measurements. Save the project separately to keep imported sources.',
+      main.append(titleRow(message('export.creator')))
+      save(message('export.body'),message('export.bodyHint'),'Ruler',send('bodyState'))
+      save(message('export.face'),message('export.faceHint'),'ScanFace',send('faceState'))
+      main.append(info(message('export.importHint')))
+      main.append(titleRow(message('export.assembly')))
+      save(message('export.templates'),message('export.templatesHint'),'Scan',send('templates'))
+      save(message('export.localAssembly'),assemblyIncludesProject(ctx.s)?
+        message('export.localWithProject'):
+        message('export.localWithoutProject'),
         'Archive',send('assembly'))
     }
     if(ctx.s.engine==='epic'){
-      main.append(titleRow('Textures'))
-      save('Material maps','PNG maps for face and body · UV tiles 1001 and 1002','Layers',send('maps'))
-      save('Face textures','Base color, normal, roughness, cavity and occlusion','ScanFace',send('faceMaps'))
+      main.append(titleRow(message('settings.textures')))
+      save(message('export.maps'),message('export.mapsHint'),'Layers',send('maps'))
+      save(message('export.faceMaps'),message('export.faceMapsHint'),'ScanFace',send('faceMaps'))
     }
-    main.append(titleRow('Reference'))
-    if(ctx.s.engine==='epic')save('Editable face','Humanoit face settings and precision points','FileJson2',()=>{
+    main.append(titleRow(message('export.reference')))
+    if(ctx.s.engine==='epic')save(message('export.editableFace'),message('export.editableFaceHint'),'FileJson2',()=>{
       download(JSON.stringify(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name),null,2),slug(ctx.s.name)+'.face.json','application/json')
     })
-    save('Measurements','CSV with active pins, targets, fits and slider bounds','FileSpreadsheet',send('csv'))
-    save('Viewport image','PNG of the current camera view','Camera',()=>ctx.capture())
-    main.append(info('Use the editable project to keep the full rig, imported sources and wardrobe settings.'))
+    save(message('export.measurements'),message('export.measurementsHint'),'FileSpreadsheet',send('csv'))
+    save(message('export.viewportImage'),message('export.viewportImageHint'),'Camera',()=>ctx.capture())
+    main.append(info(message('export.projectNote')))
   }
   ctx.events=()=>{
     window.addEventListener('pointerdown',e=>{if(popup&&!popup.contains(e.target))dismiss()},true)

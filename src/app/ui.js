@@ -1,4 +1,6 @@
 import {stepper} from './nixie/stepper.js'
+import {messageAttribute,setMessage} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 import {createElement,BriefcaseBusiness,History,Menu,Coffee,Heart,Lock,LoaderCircle,ExternalLink,Clock,Scissors,Square,UserRound,PersonStanding,ScanFace,Move3D,Hand,Footprints,Shirt,Orbit,Undo2,Redo2,FilePlus2,FolderOpen,Save,Download,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,SlidersHorizontal,Check,Pin,PinOff,Search,Plus,Minus,Maximize,Scan,Rotate3D,RotateCcw,Box,Sun,Grid3X3,Camera,Bone,CircleHelp,Eye,EyeOff,Trash2,X,Upload,FileText,Ellipsis,Layers,ScanLine,Library,Folder,Palette,VenetianMask,Ruler,Move,Axis3D,Combine,Blend,MousePointer2,Keyboard,TriangleAlert,ArrowUpRight,Sparkles,Copy,Columns2,PanelLeft,PanelRight,LockKeyhole,LockKeyholeOpen,Globe,ZoomIn,ZoomOut,Focus,Frame,Activity,FlipHorizontal2,Link2,Unlink,MoveHorizontal,Monitor,Split,Play,Pause,Notebook,Brush,Smile,Info,Waypoints,CircleDot,FileDown,FileUp,Component,Moon,SwatchBook,Settings,Image,ArrowRightLeft,SwitchCamera,RefreshCw,Archive,FileBox,FileJson2,FileSpreadsheet,BookOpen,Expand,Minimize2,Maximize2} from 'lucide'
 const icons={BriefcaseBusiness,History,Menu,Coffee,Heart,Lock,LoaderCircle,ExternalLink,Clock,Scissors,Square,UserRound,PersonStanding,ScanFace,Move3D,Hand,Footprints,Shirt,Orbit,Undo2,Redo2,FilePlus2,FolderOpen,Save,Download,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,SlidersHorizontal,Check,Pin,PinOff,Search,Plus,Minus,Maximize,Scan,Rotate3D,RotateCcw,Box,Sun,Grid3X3,Camera,Bone,CircleHelp,Eye,EyeOff,Trash2,X,Upload,FileText,Ellipsis,Layers,ScanLine,Library,Folder,Palette,VenetianMask,Ruler,Move,Axis3D,Combine,Blend,MousePointer2,Keyboard,TriangleAlert,ArrowUpRight,Sparkles,Copy,Columns2,PanelLeft,PanelRight,LockKeyhole,LockKeyholeOpen,Globe,ZoomIn,ZoomOut,Focus,Frame,Activity,FlipHorizontal2,Link2,Unlink,MoveHorizontal,Monitor,Split,Play,Pause,Notebook,Brush,Smile,Info,Waypoints,CircleDot,FileDown,FileUp,Component,Moon,SwatchBook,Settings,Image,ArrowRightLeft,SwitchCamera,RefreshCw,Archive,FileBox,FileJson2,FileSpreadsheet,BookOpen,Expand,Minimize2,Maximize2}
 export const $=(query,root=document)=>root.querySelector(query)
@@ -61,9 +63,9 @@ export function row(label,field,cls=''){return div('line '+cls,span('line-label'
 export function info(text){return h('p','hint',text)}
 export function note(text){return div('note',icon('Info',15),span('',text))}
 export function titleRow(name,...actions){return div('group-title',h('h3','',name),...actions)}
-export function section(ctx,name,contents,open=false,suffix=null,tag=''){
+export function section(ctx,name,contents,open=false,suffix=null,tag='',caption=name){
   const key=[ctx.tab,ctx.sub,tag,name].join('.')
-  const sum=h('summary','pg-module-head',icon('ChevronRight',14),span('section-title',name),suffix)
+  const sum=h('summary','pg-module-head',icon('ChevronRight',14),span('section-title',caption),suffix)
   const box=h('details','section',sum,div('section-inner',contents))
   box.open=ctx.open.get(key)??open
   box.ontoggle=()=>{if(box.isConnected&&!box.hasAttribute('data-filter'))ctx.open.set(key,box.open)}
@@ -98,6 +100,25 @@ export function slider(ctx,c,read,write,extra={}){
   const labelRow=div('param-head',name,actual,box,div('param-tools',extra.pin,reset))
   const row=div('param '+(extra.cls||''),labelRow)
   if(c.id!=null)row.dataset.control=c.id
+  if(extra.localizeLabel){
+    const key=extra.labelKey,values=extra.labelValues
+    const translated=()=>({name:extra.accessibleName?.()??t(key,values)})
+    setMessage(name,key,values)
+    if(extra.accessibleName)messageAttribute(track,'aria-label','control.accessibleName',translated)
+    else messageAttribute(track,'aria-label',key,values)
+    messageAttribute(value,'aria-label','expression.controlValue',translated)
+    for(const [selector,action] of [
+      ['.pg-stepper-arrow:first-child','expression.controlDecrease'],
+      ['.pg-stepper-arrow:last-child','expression.controlIncrease']
+    ]){
+      const arrow=box.querySelector(selector)
+      if(arrow){
+        messageAttribute(arrow,'aria-label',action,translated)
+        messageAttribute(arrow,'title',action,translated)
+      }
+    }
+    if(reset)messageAttribute(reset,'aria-label','expression.controlReset',translated)
+  }
   if(extra.tip)row.title=extra.tip
   const left=span('min'),right=span('max')
   if(extra.readonly){value.readOnly=true;row.classList.add('readonly')}
@@ -132,10 +153,20 @@ export function slider(ctx,c,read,write,extra={}){
       const clean=Array.isArray(saved)?saved.every((x,i)=>same(x,current[i])):same(saved,current)
       reset.disabled=clean
       row.classList.toggle('changed',!clean)
-      const format=x=>Number.isFinite(x)?fmt(x*scale,decimals)+suffix:'Automatic'
-      const values=Array.isArray(saved)?[...new Set(saved.map(format))].join(' / '):format(saved)
-      reset.title='Reset '+accessible+' to '+ctx.resetLabel+' · '+values
-      name.title='Double-click · '+reset.title
+      const format=x=>Number.isFinite(x)?fmt(x*scale,decimals)+suffix:extra.labelKey?t('control.automatic'):'Automatic'
+      const formatted=()=>Array.isArray(saved)?[...new Set(saved.map(format))].join(' / '):format(saved)
+      if(extra.labelKey){
+        const tooltip=()=>({
+          name:t(extra.labelKey,extra.labelValues),
+          baseline:t(ctx.resetLabel==='last save'?'control.lastSave':'control.startingPoint'),
+          values:formatted()
+        })
+        messageAttribute(reset,'title','control.resetTooltip',tooltip)
+        messageAttribute(name,'title','control.resetDoubleClick',tooltip)
+      }else{
+        reset.title='Reset '+accessible+' to '+ctx.resetLabel+' · '+formatted()
+        name.title='Double-click · '+reset.title
+      }
     }
     if(extra.disabled){
       track.disabled=value.disabled=extra.disabled()

@@ -1,6 +1,7 @@
 import {gluteControls,gluteSettings} from '../epic/glutes.js'
 import {breastControls,breastSettings,physicsControls,physicsSettings} from '../epic/breasts.js'
 import {button,choose,div,fmt,slider,span,toggle} from './ui.js'
+import {messageAttribute,setMessage} from '../i18n/dom.js'
 
 export function torsoPanel(ctx,measurements,pin,factor,lower){
   const key=lower?'glutes':'breasts',label=lower?'Glute':'Breast'
@@ -13,6 +14,9 @@ export function torsoPanel(ctx,measurements,pin,factor,lower){
   const get=(which,id)=>ctx.s.detail[key]?.[which]?.[id]??0
   const switcher=choose(lower?'Lower torso controls':'Upper torso controls',[['measure','Measurements'],['shape',lower?'Glutes':'Breasts']],
     ctx[tab]??'measure',key=>{if(key==='measure'&&!ctx.motion.dynamic)ctx.motion.stop();ctx[tab]=key;ctx.panel(true)},'torso-tabs')
+  messageAttribute(switcher,'aria-label',lower?'body.lowerTorsoControls':'body.upperTorsoControls')
+  setMessage(switcher.firstElementChild.lastElementChild,'body.measurements')
+  setMessage(switcher.lastElementChild.lastElementChild,lower?'body.glutes':'body.breasts')
   const select=choose(label+' side',[['both','Both'],['left','Left'],['right','Right']],side,key=>{
     ctx[selection]=key;ctx.panel(true)
   })

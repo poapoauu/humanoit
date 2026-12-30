@@ -1,4 +1,5 @@
-import {attr,button,div,h,icon,span} from '../../app/ui.js'
+import {attr,div,h,icon,span} from '../../app/ui.js'
+import {languageControl,message,messageButton,setMessage} from '../../i18n/dom.js'
 import {editorFrame,sections} from '../../app/frame.js'
 import {bodyGroups} from '../../epic/ranges.js'
 import {handles,workspaceLock} from './handles.js'
@@ -29,25 +30,26 @@ function showFrame(entry){
     const {root,header,nav,editor,presetPane,stage,layout}=editorFrame()
     root.classList.add('opening')
     const brand=div('brand',attr(h('img'),{src:'./humanoit.png',alt:'',width:24,height:24}),
-      h('strong','pg-brand-name','Humanoit',span('',' Editor')))
-    const open=button('Open',()=>location.assign('./'),'FolderOpen','pg-app-btn','Open project')
-    header.append(div('pg-app-tabs',brand,div('pg-app-actions',open)))
+      h('strong','pg-brand-name',message('editor.name')))
+    const open=messageButton('common.open',()=>location.assign('./'),'FolderOpen','pg-app-btn','project.open')
+    header.append(div('pg-app-tabs',brand,div('pg-app-actions',languageControl(),open)))
     sections(nav,'epic')
     presetPane.hidden=true
-    editor.append(div('rail-title pg-panel-chrome',h('h2','',icon('UserRound'),'Body')),
+    editor.append(div('rail-title pg-panel-chrome',h('h2','',icon('UserRound'),message('section.body'))),
       ...Object.keys(bodyGroups).map(label=>div('pg-module-head opening-group',icon('ChevronRight'),span('section-title',label))))
-    stage.append(div('stage-top pg-scene-head',icon('Box'),span('','Viewport')),div('viewport'))
+    stage.append(div('stage-top pg-scene-head',icon('Box'),span('',message('editor.viewport'))),div('viewport'))
     root.replaceChildren(header,layout,loading)
   }
-  const progress=loading.querySelector('progress'),message=loading.querySelector('[role=status]')
-  const retry=button('Try again',null,'RefreshCw','primary')
+  const progress=loading.querySelector('progress'),status=loading.querySelector('[role=status]')
+  const retry=messageButton('common.retry',null,'RefreshCw','primary')
   retry.hidden=true
   loading.append(retry)
   return {
-    status(text){message.textContent=text},
-    wait(text,label){
-      retry.lastElementChild.textContent=label
-      message.textContent=text
+    status(key){setMessage(status,key)},
+    wait(key,label,detail){
+      setMessage(retry.lastElementChild,label)
+      if(detail)status.textContent=detail
+      else setMessage(status,key)
       progress.hidden=true
       retry.hidden=false
       retry.focus()
@@ -99,7 +101,7 @@ function activate(view){
       if(!lock)throw Error('Another Humanoit tab is using the editor. Close it and try again.')
       const present=await characterFiles()
       if(!present)return resolve(false)
-      view.status('Loading character files…')
+      view.status('startup.loadingFiles')
       const release=await mount(present)
       window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()},{once:true})
       const hidden=new Promise(done=>window.addEventListener('pagehide',done,{once:true}))
@@ -115,15 +117,15 @@ export async function openWebWorkspace(entry){
     try{
       if(!isSecureContext||!navigator.serviceWorker||!navigator.locks)
         throw Error('Use a secure address or localhost in a browser with service worker support.')
-      view.status('Checking character files…')
+      view.status('startup.checking')
       await control()
       if(await activate(view)){
         view.ready()
         return
       }
-      await view.wait('The editor needs character files to open.','Review editor files')
+      await view.wait('startup.needFiles','startup.review')
     }catch(error){
-      await view.wait(error.message||'Could not open the editor.','Try again')
+      await view.wait('startup.failed','common.retry',error.message)
     }
   }
 }

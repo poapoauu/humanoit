@@ -1,3 +1,5 @@
+import {message,messageAttribute,messageButton,messageTool,setMessage} from '../i18n/dom.js'
+import {t} from '../i18n/index.js'
 import {fitPhoto} from '../lips/panel.js'
 import {drawMatches} from './auto-align/overlay.js'
 import {referenceOutline} from './reference-outline.js'
@@ -15,7 +17,13 @@ import {referenceImage,cropReference} from './reference-images.js'
 import './reference-board.css'
 
 const initialView=()=>({zoom:1,x:0,y:0})
-const range=(name,min,max,value)=>attr(h('input'),{type:'range','aria-label':name,min,max,value})
+function translatedOption(id,key){
+  const option=new Option('',id)
+  setMessage(option,key)
+  return option
+}
+
+const range=(name,min,max,value)=>messageAttribute(attr(h('input'),{type:'range',min,max,value}),'aria-label',name)
 
 
 export function referenceBoard(ctx,stage,viewport,mount){
@@ -35,33 +43,35 @@ export function referenceBoard(ctx,stage,viewport,mount){
   },'ref-layout')
   const grid=div('ref-grid')
   viewport.append(grid)
-  const changeSet=tool('ScanFace','Switch between body and face references',()=>{
+  const changeSet=messageTool('ScanFace','reference.switch',()=>{
     switchSet(!face)
     refresh()
     frameRegion(ctx.crop,ctx.eyeSelection||'both')
   })
-  const guide=tool('Ruler','Show alignment guides',()=>{guides=!guides;sync()})
-  const fadeTrack=range('Reference opacity',0,100,0),percent=span('ref-percent')
-  const model=button('Model',()=>setFade(0)),reference=button('Reference',()=>setFade(100))
+  const guide=messageTool('Ruler','reference.guides',()=>{guides=!guides;sync()})
+  const fadeTrack=range('reference.opacity',0,100,0),percent=span('ref-percent')
+  const model=messageButton('reference.model',()=>setFade(0)),reference=messageButton('reference.photo',()=>setFade(100))
   fadeTrack.oninput=()=>setFade(+fadeTrack.value)
   const blend=div('ref-blend',model,fadeTrack,reference,percent)
-  const hint=span('ref-hint','Drag to pan · Scroll to zoom')
-  const scale=range('Reference scale',20,400,100),amount=span('ref-percent')
+  const hint=span('ref-hint',message('reference.panZoom'))
+  const scale=range('reference.scale',20,400,100),amount=span('ref-percent')
   scale.step=.1
-  const mark=button('Set height',()=>{marks=marks?null:[];refresh()},'ScanLine','secondary small','Mark the crown and the floor to fit the image')
-  const mirror=tool('FlipHorizontal2','Mirror reference',()=>edit({flip:!focus.item().flip}))
-  const reset=tool('RotateCcw','Reset alignment',()=>{marks=null;fitViews();edit(face?facePlacement():{height:bodyHeight(),x:0,y:0,flip:false})})
-  const done=button('Done',()=>{align=false;marks=null;refresh()},'Check','primary small')
-  const crop=button('Crop',()=>{
+  const mark=messageButton('reference.height',()=>{marks=marks?null:[];refresh()},'ScanLine','secondary small','reference.heightHelp')
+  const mirror=messageTool('FlipHorizontal2','reference.mirror',()=>edit({flip:!focus.item().flip}))
+  const reset=messageTool('RotateCcw','reference.reset',()=>{marks=null;fitViews();edit(face?facePlacement():{height:bodyHeight(),x:0,y:0,flip:false})})
+  const done=messageButton('reference.done',()=>{align=false;marks=null;refresh()},'Check','primary small')
+  const crop=messageButton('reference.crop',()=>{
     const p=focus
     cropReference($('img',p.layer),p.angle,p.asset.add)
   },'Frame','secondary small')
   const {min,max,step,unitsPerPixel}=photoRotation
-  const spin=attr(h('input','track'),{type:'range',min,max,step,'aria-label':'Rotate reference'})
-  const rotation=attr(h('input'),{type:'number',min,max,step,'aria-label':'Photo rotation',inputmode:'decimal'})
+  const spin=attr(h('input','track'),{type:'range',min,max,step})
+  messageAttribute(spin,'aria-label','reference.rotate')
+  const rotation=attr(h('input'),{type:'number',min,max,step,inputmode:'decimal'})
+  messageAttribute(rotation,'aria-label','reference.rotation')
   const rotate=(degrees,phase)=>edit({rotation:clamp(+degrees.toFixed(2),min,max)},phase)
   const dial=stepper(spin,rotation,span('u','°'),'photo rotation',d=>rotate(+spin.value+d*step),unitsPerPixel)
-  const tilt=div('ref-tilt',span('ref-rotate-label','Rotate'),dial)
+  const tilt=div('ref-tilt',span('ref-rotate-label',message('reference.rotateLabel')),dial)
   spin.oninput=()=>rotate(+spin.value,'drag')
   spin.onchange=()=>rotate(+spin.value,'commit')
   rotation.onblur=()=>{
@@ -72,11 +82,11 @@ export function referenceBoard(ctx,stage,viewport,mount){
     if(e.key==='Escape'){e.stopPropagation();rotation.value=spin.value;rotation.blur()}
     if(e.key==='Enter')rotation.blur()
   }
-  const adjustments=div('ref-adjust',crop,mark,span('ref-scale-label','Scale'),scale,amount,tilt,mirror,reset,done)
-  const load=button('Load set',loadSet,'FolderOpen','secondary small ref-load','Import reference images and alignment from another project')
-  load.setAttribute('aria-label','Load set')
+  const adjustments=div('ref-adjust',crop,mark,span('ref-scale-label',message('reference.scaleLabel')),scale,amount,tilt,mirror,reset,done)
+  const load=messageButton('reference.load',loadSet,'FolderOpen','secondary small ref-load','reference.loadHelp')
+  messageAttribute(load,'aria-label','reference.load')
   const match=cameraMatch(readCamera,writeCamera,()=>{matching=false;refresh()})
-  const auto=attr(button('Auto Align',()=>runFit(),'Scan','primary small ref-auto','Use all loaded views for body and pose fitting, including while zoomed in'),{'aria-label':'Auto Align'})
+  const auto=messageAttribute(messageButton('reference.auto',()=>runFit(),'Scan','primary small ref-auto','reference.autoHelp'),'aria-label','reference.auto')
   async function runAppearance(mode=layer.value){
     if(mode==='lips')return fitPhoto(ctx,true)
     const saved=ctx.s
@@ -88,17 +98,17 @@ export function referenceBoard(ctx,stage,viewport,mount){
       return result
     }catch(e){ctx.error(e)}
   }
-  const appearance=attr(button('Solve Appearance',()=>runAppearance(),'Palette','secondary small ref-auto ref-appearance',
-    'Fit selected layers from the aligned Front photo. All layers includes cheek tissue, eyebrow hair and skin. Choose Light and curvature separately to adjust studio lighting.'),
-    {'aria-label':'Solve Appearance'})
-  const layer=attr(h('select','ref-scope'),{'aria-label':'Appearance layers',title:'Choose what Solve Appearance can change'})
-  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),new Option('Skin only','skin'),new Option('Light and curvature','light'),new Option('Fit lips…','lips'))
-  const scope=attr(h('select','ref-scope'),{'aria-label':'Auto Align controls',title:'Choose which controls to fit'})
+  const appearance=messageButton('reference.appearance',()=>runAppearance(),'Palette','secondary small ref-auto ref-appearance','reference.appearanceHelp')
+  const layer=messageAttribute(h('select','ref-scope'),'aria-label','reference.layers')
+  messageAttribute(layer,'title','reference.layersHelp')
+  layer.append(...['all','cheeks','brows','skin','light','lips'].map(id=>translatedOption(id,'reference.layer.'+id)))
+  const scope=messageAttribute(h('select','ref-scope'),'aria-label','reference.scope')
+  messageAttribute(scope,'title','reference.scopeHelp')
   let scopeKey,showMatches=false
   const matches=tool('Waypoints','Show matches · orange rings are photo points, cyan dots are model points',()=>{
     showMatches=!showMatches
     pressed(matches,showMatches)
-    if(showMatches)ctx.notify('Orange · photo     Cyan · model')
+    if(showMatches)ctx.notify(t('reference.matchLegend'))
     ctx.stage.render()
   },'ref-matches')
   matches.setAttribute('aria-label','Show matches')
@@ -110,26 +120,26 @@ export function referenceBoard(ctx,stage,viewport,mount){
       scopeKey=key
       const options=[]
       if(!face){
-        if(!locked&&!ctx.fixed)options.push(['both','Body + pose'],['body','Body only'])
-        if(!locked&&!ctx.fixed&&ctx.s.engine==='epic')options.push(['glutes','Glutes only'])
-        options.push(['pose','Pose only'])
-        if(ctx.s.engine==='epic')options.push(['hands','Wrists'],['feet','Ankles'])
+        if(!locked&&!ctx.fixed)options.push('both','body')
+        if(!locked&&!ctx.fixed&&ctx.s.engine==='epic')options.push('glutes')
+        options.push('pose')
+        if(ctx.s.engine==='epic')options.push('hands','feet')
       }
       if(!locked&&ctx.s.engine==='epic'){
-        if(face)options.push(['face','Face + pitch'],['shape','Shape only'])
-        else options.push(['face','Face'])
-        options.push(['eyes','Eyes only'],['mouth','Mouth only'])
+        options.push('face')
+        if(face)options.push('shape')
+        options.push('eyes','mouth')
       }
-      scope.replaceChildren(...[...options,['photo','Photo only']].map(([id,label])=>new Option(label,id)))
+      scope.replaceChildren(...[...options,'photo'].map(id=>translatedOption(id,'reference.scope.'+id)))
       const choice={Pose:'pose',Hands:'hands',Feet:'feet',Eyes:'eyes',Face:ctx.crop==='mouth'?'mouth':'face'}[ctx.tab]
-      if(options.some(([id])=>id===choice))scope.value=choice
+      if(options.includes(choice))scope.value=choice
     }
     if(face&&!locked){
       const profile=visiblePairs().some(p=>p.angle!=='Front'&&p.item())
       const opt=scope.querySelector('[value=face]')
-      if(opt)opt.text=profile?'Face + pitch':'Face'
-      scope.title=profile?'Face + pitch uses the upright profile. Shape only keeps its rotation and the head pose.':'Choose which controls to fit'
-    }
+      if(opt)setMessage(opt,profile?'reference.scope.pitch':'reference.scope.face')
+      messageAttribute(scope,'title',profile?'reference.pitchHelp':'reference.scopeHelp')
+    }else messageAttribute(scope,'title','reference.scopeHelp')
     matches.hidden=!!marks||!visiblePairs().some(p=>p.matches&&p.matches.id===p.item()?.id&&p.matches.flip===p.item()?.flip)
     auto.disabled=scope.disabled=empty||!!marks
     auto.hidden=scope.hidden=!!marks
@@ -173,11 +183,13 @@ export function referenceBoard(ctx,stage,viewport,mount){
     if(face)profile=pairs[2].item()&&!pairs[1].item()?'Right':'Left'
     tabs=choose('Reference views',face?['Both',...faceAngles]:['All',...angles],face?'Both':'All',
       id=>select(pairs.find(p=>p.angle===id)??null),'ref-tabs')
+    messageAttribute(tabs,'aria-label','reference.viewGroup')
+    for(const tab of tabs.children)setMessage(tab.lastElementChild,'reference.view.'+tab.dataset.id)
     navigation.replaceChildren(tabs)
     stage.classList.toggle('ref-face',face)
     grid.replaceChildren(...pairs.map(p=>p.top),...pairs.map(p=>p.bottom))
-    $('span',mark).textContent=face?'Eyes to chin':'Set height'
-    mark.title=face?'Mark the eye line and chin to centre and scale the photo':'Mark the crown and the floor to fit the image'
+    setMessage($('span',mark),face?'reference.eyeChin':'reference.height')
+    messageAttribute(mark,'title',face?'reference.eyeChinHelp':'reference.heightHelp')
   }
   switchSet(false)
   const joint=new Vector3(),anchor=new Vector3()
@@ -210,48 +222,59 @@ export function referenceBoard(ctx,stage,viewport,mount){
   async function loadSet(){
     const state=ctx.s,file=await readFile(projectTypes+',.zip')
     if(!file||state!==ctx.s)return
-    const items=await ctx.task('Reading references…',async()=>{
-      if(file.size>256e6)throw Error('Choose a project under 256 MB.')
+    const items=await ctx.task(t('reference.readingSet'),async()=>{
+      if(file.size>256e6)throw Error(t('reference.projectSize'))
       const data=await readProject(new Uint8Array(await file.arrayBuffer()),ctx.library,{referencesOnly:true})
       const refs=pairs.map(p=>p.key).filter(key=>data.attachments[key])
-      if(!refs.length)throw Error('That project has no '+(face?'face':'body')+' references.')
+      if(!refs.length)throw Error(t(face?'reference.noFaceSet':'reference.noBodySet'))
       return Object.fromEntries(refs.map(key=>[key,data.attachments[key]]))
     })
     if(!items||ctx.s!==state)return
     ctx.edit(s=>Object.assign(s.attachments,items),'commit',{scene:false,panel:face})
     if(face&&pairs[2].item()&&!pairs[1].item())profile='Right'
     select(null);fitViews()
-    ctx.notify('Loaded references from '+file.name)
+    ctx.notify(t('reference.loadedSet',{file:file.name}))
   }
 
   function makePair(angle,isFace){
     const key=slot(angle,isFace)
     const item=()=>ctx.s.attachments[key]
     const upper=h('img'),lower=h('img')
-    upper.alt=lower.alt=angle+' reference'
+    const angleKey='reference.view.'+angle
+    const angleText=()=>({angle:t(angleKey)})
+    for(const image of [upper,lower])messageAttribute(image,'alt','reference.imageAlt',angleText)
     const layer=div('ref-layer',upper)
     if(isFace)upper.onload=()=>ctx.guides?.paint()
-    const expand=button(angle,()=>select(pair),'Expand','ref-badge','Inspect '+angle.toLowerCase())
-    const lens=attr(button('Ortho',()=>{
+    const expand=messageButton(angleKey,()=>select(pair),'Expand','ref-badge')
+    messageAttribute(expand,'title','reference.inspect',angleText)
+    const lens=messageButton('reference.ortho',()=>{
       if(!focus)select(pair)
       matching=true;align=false;marks=null
       if(fade===0||fade===100)fade=50
       refresh()
-    },'Camera','ref-badge ref-lens','Match camera to '+angle.toLowerCase()+' reference'),{'aria-label':'Match '+angle.toLowerCase()+' camera'})
-    const add=attr(button('Add '+angle.toLowerCase(),()=>asset.add(),'Image','ref-add'),{'aria-label':'Add '+angle.toLowerCase()+' reference'})
-    const alignButton=button('Align',()=>{
+    },'Camera','ref-badge ref-lens')
+    messageAttribute(lens,'title','reference.matchPhoto',angleText)
+    messageAttribute(lens,'aria-label','reference.matchCamera',angleText)
+    const add=button(message('reference.add',angleText),()=>asset.add(),'Image','ref-add')
+    messageAttribute(add,'aria-label','reference.addPhoto',angleText)
+    const alignButton=messageButton('reference.align',()=>{
       if(!focus)select(pair)
       matching=false;align=true
       if(fade===0||fade===100)fade=50
       refresh()
-    },'Move','ref-align','Align '+angle.toLowerCase()+' reference')
-    alignButton.setAttribute('aria-label',alignButton.title)
-    const change=tool('Upload','Replace '+angle.toLowerCase()+' reference',()=>asset.add())
-    const remove=tool('Trash2','Remove '+angle.toLowerCase()+' reference',()=>{
+    },'Move','ref-align')
+    messageAttribute(alignButton,'title','reference.alignPhoto',angleText)
+    messageAttribute(alignButton,'aria-label','reference.alignPhoto',angleText)
+    const change=tool('Upload','',()=>asset.add())
+    const remove=tool('Trash2','',()=>{
       if(focus===pair){align=false;marks=null}
       ctx.edit(s=>delete s.attachments[key],'commit',{scene:false,panel:isFace})
       refresh()
     })
+    for(const [control,key] of [[change,'reference.replacePhoto'],[remove,'reference.removePhoto']]){
+      messageAttribute(control,'title',key,angleText)
+      messageAttribute(control,'aria-label',key,angleText)
+    }
     const actions=div('ref-actions',alignButton,change,remove)
     const rig=document.createElementNS('http://www.w3.org/2000/svg','svg')
     rig.setAttribute('class','overlay ref-rig')
@@ -468,7 +491,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
     if(changed)switchSet(useFace)
     changeSet.hidden=!useFace||align||matching
     pressed(changeSet,face)
-    changeSet.title=face?'Show body references':'Show face references'
+    messageAttribute(changeSet,'title',face?'reference.showBody':'reference.showFace')
     if(face)for(const p of facePairs)p.asset.sync(p.item())
     if(!active)return
     if(!focus?.item()){matching=false;align=false;marks=null}
@@ -488,9 +511,9 @@ export function referenceBoard(ctx,stage,viewport,mount){
     load.hidden=align||matching
     adjustments.hidden=!align
     tilt.hidden=!face||!!marks
-    hint.textContent=marks&&face?(marks.length?'Click the bottom of the chin':focus.angle==='Front'?'Click midway between the eyes':'Click the centre of the visible eye'):
-      marks?(marks.length?'Click the floor between the feet':'Click the top of the head'):
-      matching?'Drag model · Alt-drag to orbit · Shift-drag to pan':align?'Drag image · Shift-drag to pan':'Drag to pan · Scroll to zoom'
+    setMessage(hint,marks&&face?(marks.length?'reference.chin':focus.angle==='Front'?'reference.betweenEyes':'reference.visibleEye'):
+      marks?(marks.length?'reference.floor':'reference.crown'):
+      matching?'reference.dragModel':align?'reference.dragImage':'reference.panZoom')
     blend.hidden=!!marks
     for(const b of [guide,scale,mirror,crop])b.disabled=!!marks
     if(align){
@@ -515,9 +538,9 @@ export function referenceBoard(ctx,stage,viewport,mount){
       p.top.hidden=!visible.includes(p);p.bottom.hidden=p.top.hidden||(face?!paired:!!focus);p.expand.hidden=single||p.bottom.hidden&&!item
       p.add.hidden=!!item;p.layer.hidden=!item;p.actions.hidden=!item||align||matching
       p.lens.hidden=!item||align||matching
-      const label=!item?.camera||item.camera.ortho?'Ortho':item.camera.focal+' mm'
       const text=$('span',p.lens)
-      if(text.textContent!==label)text.textContent=label
+      if(!item?.camera||item.camera.ortho)setMessage(text,'reference.ortho')
+      else text.textContent=item.camera.focal+' mm'
       const parent=p.bottom.hidden?p.top:p.bottom
       p.top.classList.toggle('ref-inline',p.bottom.hidden)
       if(p.add.parentNode!==parent)parent.append(p.actions,p.add)

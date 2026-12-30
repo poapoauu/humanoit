@@ -37,12 +37,12 @@ function overview(g){
   return rgba
 }
 let g
-const say=message=>postMessage({message})
+const say=messageKey=>postMessage({messageKey})
 onmessage=async({data:{file,base,points,doc,turn,direct,fitBite}})=>{
   try{
     if(file){
       globalThis.conformRoot=base
-      say('Reading triangles…')
+      say('surfaceFit.reading')
       const bytes=new Uint8Array(await file.arrayBuffer())
       g=prepare(bytes[0]===103?readGLB(bytes,{scan:true}):readOBJ(bytes))
     }
@@ -52,17 +52,20 @@ onmessage=async({data:{file,base,points,doc,turn,direct,fitBite}})=>{
       postMessage({rgba},[rgba.buffer])
       return
     }
-    say('Loading the face rig…')
+    say('surfaceFit.loadingRig')
     const data=await readEpic({bytes:await readRuntime('epic/form-v1.bin')})
     const head=await loadHead(data,{bytes:await readRuntime('head/model-v1.bin')})
-    if(!head.hasIdentity(doc.head.preset))throw Error('Select a built-in identity before fitting.')
+    if(!head.hasIdentity(doc.head.preset)){
+      postMessage({errorKey:'surfaceFit.builtin'})
+      return
+    }
     if(direct)await head.enableCreator()
     const positions=doc.restPositions??(doc.previewBody==='asian'?await previewBody(data):data.anchor)
     const pose=settings=>head.apply({positions},settings).positions
     const registration=await register(g,pose(doc.head),points)
-    say('Indexing the aligned face…')
+    say('surfaceFit.indexing')
     const bvh=targetSurface(g,registration)
     const fit=fitSurface({data,pose,head:doc.head,bvh,fitBite,rig:head,onStep:entry=>postMessage({entry})})
     postMessage({fit,rms:registration.rms})
-  }catch(e){postMessage({error:e.message})}
+  }catch(e){postMessage({error:e.message,errorKey:e.messageKey,anchor:e.anchor})}
 }

@@ -2,6 +2,8 @@
 
 <div align="center">
 
+**English** · [简体中文](README.zh-CN.md)
+
 [![Code license MIT](https://img.shields.io/badge/code-MIT-388160?style=flat-square)](LICENSE)
 [![Editor built with Three.js](https://img.shields.io/badge/editor-Three.js-c47352?style=flat-square)](#your-first-character)
 [![Desktop Chrome and Edge](https://img.shields.io/badge/desktop-Chrome_%C2%B7_Edge-496eaa?style=flat-square)](#run-locally)
@@ -41,6 +43,8 @@ npm run dev
 ```
 
 Open [localhost:5848/editor](http://localhost:5848/editor). The first setup downloads up to about **440 MB** of editor files, plus the installer and any missing tools. No AI account is required.
+
+Choose **English** or **简体中文** in the launcher or Settings. Your browser remembers the choice. Translations cover the main interface and setup flow, with English used for messages that have yet to be translated.
 
 1. **Start Companion.** Review **Show command**, copy the Terminal or PowerShell command and run it in a second terminal. Leave it open. If Companion is already running, go straight to **Connect**.
 2. **Connect and download.** Verify the editor address in the approval window, choose **Allow connection**, review the listed packages and terms, then choose **Download**.
